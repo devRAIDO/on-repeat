@@ -26,7 +26,6 @@
  },
  "tracks": [
   {
-   "id": 12,
    "artist": "prodREMY",
    "title": "Дорога Домой",
    "note": "",
@@ -37,7 +36,11 @@
    ],
    "youtube": "",
    "spotify": "",
+   "tidal": "",
+   "bandcamp": "",
    "date": "2026-12-31",
+   "post": 12,
+   "id": "p12",
    "cover": "160cae0022d7"
   }
  ]
