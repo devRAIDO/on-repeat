@@ -2,27 +2,31 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; media-src 'self' blob:; connect-src 'self' https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org https://www.youtube.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; manifest-src 'self'; worker-src 'self'; media-src 'self' blob:; connect-src 'self' https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ON:repeat</title>
-<link rel="icon" href="v/32ddf349455c/logo.svg" type="image/svg+xml">
+<link rel="icon" href="v/08d35961eaea/logo.svg" type="image/svg+xml">
 <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
 <meta name="theme-color" content="#0d0d0f">
-<link rel="manifest" href="v/32ddf349455c/manifest.json">
-<link rel="apple-touch-icon" href="v/32ddf349455c/icon-192.png">
-<link rel="stylesheet" href="v/32ddf349455c/style.css">
-<script type="module" src="v/32ddf349455c/js/main.js"></script>
+<link rel="manifest" href="v/08d35961eaea/manifest.json">
+<link rel="apple-touch-icon" href="v/08d35961eaea/icon-192.png">
+<link rel="stylesheet" href="v/08d35961eaea/style.css">
+<script type="module" src="v/08d35961eaea/js/main.js"></script>
 </head>
 <body>
 <main>
 <header><button id="logo" type="button" aria-label="Play or pause"><span class="logo " aria-hidden="true"><svg class="r1" viewBox="0 0 100 100"><path d="M72.00 11.89A44 44 0 1 1 24.76 13.96" stroke-width="4.4"/></svg><svg class="r2" viewBox="0 0 100 100"><path d="M39.06 80.07A32 32 0 1 1 74.51 70.57" stroke-width="2.6"/></svg><svg class="r3" viewBox="0 0 100 100"><path d="M69.73 42.82A21 21 0 1 1 42.82 30.27" stroke-width="2.6"/></svg><i></i></span></button><div><h1>ON:repeat</h1><p>Life flows better on repeat ↻</p></div></header>
-<div class="tabs" role="tablist"><button role="tab" id="tab-channel" aria-selected="true">Channel</button><button role="tab" id="tab-mine" aria-selected="false">My tracks</button><button role="tab" id="tab-albums" aria-selected="false">Albums</button><button id="add" class="text" aria-label="Add music" hidden>＋ Add</button></div>
+<div class="tabs" role="tablist"><button role="tab" id="tab-posts" aria-selected="true">Posts</button><button role="tab" id="tab-channel" aria-selected="false">Tracks</button><button role="tab" id="tab-mine" aria-selected="false">My tracks</button><button role="tab" id="tab-albums" aria-selected="false">Albums</button></div>
+<div id="page">
+<div id="install" hidden></div>
 <div id="albums" hidden></div>
 <div id="head" hidden></div>
-<div id="find" hidden><input id="q" type="search" placeholder="Artist, track or #tag" aria-label="Search tracks" autocomplete="off"><div id="filters"></div></div>
+<div id="find" hidden><div class="line"><input id="q" type="search" placeholder="Artist, track or #tag" aria-label="Search tracks" autocomplete="off"><button id="add" class="btn" type="button" hidden>＋ Add</button></div><div id="filters"></div></div>
 <div id="bar" hidden><span id="count" aria-live="polite"></span><button id="sort" class="text" type="button"></button><button id="mix" class="round ring" type="button" aria-label="Shuffle"></button><button id="all" class="round full" type="button" aria-label="Play all"></button></div>
+<div id="posts" hidden></div>
 <ul id="list"></ul>
 <div id="empty"><span class="logo big load" aria-hidden="true"><svg class="r1" viewBox="0 0 100 100"><path d="M72.00 11.89A44 44 0 1 1 24.76 13.96" stroke-width="4.4"/></svg><svg class="r2" viewBox="0 0 100 100"><path d="M39.06 80.07A32 32 0 1 1 74.51 70.57" stroke-width="2.6"/></svg><svg class="r3" viewBox="0 0 100 100"><path d="M69.73 42.82A21 21 0 1 1 42.82 30.27" stroke-width="2.6"/></svg><i></i></span><p>Loading…</p></div>
+</div>
 </main>
 <section id="player" aria-label="Player" hidden></section>
 </body>
