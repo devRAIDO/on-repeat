@@ -1,5 +1,5 @@
 // Carries lists, albums and statistics to a browser inside the link itself. The part after # never reaches a server. Audio files do not travel.
-const KEY = /^(t_[py][\w-]{1,40}|a_[a-z0-9]{1,20}|h_p\d+|s_\d{1,2})$/;
+const KEY = /^(t_[pby][\w-]{1,40}|a_[a-z0-9]{1,20}|h_[pb]-?\d+|s_\d{1,2})$/;
 const pass = async (bytes, S, max = 5e6) => { const out = [], r = new Blob([bytes]).stream().pipeThrough(S).getReader(); let n = 0; for (;;) { const {done, value} = await r.read(); if (done) break; if ((n += value.length) > max) throw new Error('Too much data'); out.push(value); } return new Uint8Array(await new Blob(out).arrayBuffer()); };
 export async function pack(all) {
   const b = await pass(new TextEncoder().encode(JSON.stringify(Object.fromEntries(Object.entries(all).filter(([k, v]) => v && KEY.test(k))))), new CompressionStream('deflate-raw'));

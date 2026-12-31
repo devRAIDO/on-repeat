@@ -9,6 +9,8 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     ready() { try { tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.(); tg?.setHeaderColor?.('#0d0d0f'); tg?.setBackgroundColor?.('#0d0d0f'); } catch {} },
     tick() { try { tg?.HapticFeedback?.selectionChanged(); } catch {} },
     open(url) { if (!inside) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
+    // An icon on the home screen that opens this app inside Telegram.
+    canIcon: inside && !!tg.isVersionAtLeast?.('8.0') && !!tg.addToHomeScreen, icon() { try { tg.addToHomeScreen(); } catch {} },
     chrome(url) { tg.openLink(url, {try_browser: 'chrome'}); },
     // The system back button closes the newest open thing. Returns a function that forgets it.
     back(f) { stack.push(f); show(); return () => { const i = stack.lastIndexOf(f); if (i >= 0) stack.splice(i, 1); show(); }; },

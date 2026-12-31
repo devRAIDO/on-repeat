@@ -12,15 +12,18 @@ export function createSwipe(root, {actions, right, canMove, move, tick = () => {
     const b = el('div', {className: 'behind ' + side}, kids); li.prepend(b); return side === 'left' ? b.lastChild.getBoundingClientRect().right - b.firstChild.getBoundingClientRect().left : 0;
   }
   function stopDrag(done) {
-    cancelAnimationFrame(g.frame); const {li, rows, from, to} = g; for (const r of rows) r.style.transform = ''; li.classList.remove('drag'); root.classList.remove('sorting');
+    cancelAnimationFrame(g.frame); place(); const {li, rows, from, to} = g; for (const r of rows) r.style.transform = ''; li.classList.remove('drag'); root.classList.remove('sorting');
     if (done && to !== from) { const rest = rows.filter(r => r !== li); move(li.dataset.id, to ? rest[to - 1].dataset.id : null); }
   }
   function startDrag() { close(); const rows = [...root.children], from = rows.indexOf(g.li); Object.assign(g, {mode: 'drag', rows, from, to: from, h: g.li.offsetHeight, top: scrollY}); g.li.classList.add('drag'); root.classList.add('sorting'); tick(); follow(); }
   function follow() {
-    if (g?.mode !== 'drag') return; const edge = 90; if (g.cy < edge) scrollBy(0, -9); else if (g.cy > innerHeight - edge - (g.foot || 0)) scrollBy(0, 9);
+    if (g?.mode !== 'drag') return; const edge = 90; if (g.cy < edge) scrollBy(0, -9); else if (g.cy > innerHeight - edge) scrollBy(0, 9);
+    place(); g.frame = requestAnimationFrame(follow);
+  }
+  // Where the row is under the finger right now; also asked once more on release, so a quick drop is exact.
+  function place() {
     const dy = g.cy - g.y + scrollY - g.top, to = Math.max(0, Math.min(g.rows.length - 1, g.from + Math.round(dy / g.h))); g.li.style.transform = `translateY(${dy}px)`;
     if (to !== g.to) { tick(); g.to = to; g.rows.forEach((r, i) => { if (r !== g.li) r.style.transform = i > g.from && i <= to ? `translateY(${-g.h}px)` : i < g.from && i >= to ? `translateY(${g.h}px)` : ''; }); }
-    g.frame = requestAnimationFrame(follow);
   }
   root.addEventListener('pointerdown', e => {
     const li = e.target.closest('li'); if (!li || g || (e.pointerType === 'mouse' && e.button) || e.target.closest('.behind')) return; if (open && open !== li) close();
