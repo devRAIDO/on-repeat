@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-fM7zvWZuw0yXgxzl9EvMI4wQzwJN7oGMuUTAIike9R8=' https://telegram.org https://www.youtube.com; style-src 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://www.youtube.com; frame-src https://www.youtube.com https://www.youtube-nocookie.com; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ON:repeat</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
@@ -74,7 +75,7 @@ a.b.main{background:var(--red);border-color:var(--red);color:#fff}
 <p class="line">Life flows better on repeat ↻</p>
 <div class="tabs" role="tablist"><button role="tab" id="tab-channel" aria-selected="true">Channel</button><button role="tab" id="tab-mine" aria-selected="false">My tracks</button></div>
 <div id="add" hidden><form><input id="url" inputmode="url" placeholder="YouTube link" aria-label="YouTube link" autocomplete="off"><button class="solid">Add</button></form>
-<label class="file"><input type="file" id="files" accept="audio/*,.mp3,.m4a,.flac,.ogg,.opus,.wav" multiple>or add audio files from this phone</label></div>
+<label class="file"><input type="file" id="files" accept="audio/*,.mp3,.m4a,.flac,.ogg,.opus,.wav" multiple>or add audio files, as many as you like</label></div>
 <p id="msg" role="status"></p>
 <input id="q" type="search" placeholder="Artist, track or #tag" aria-label="Search tracks" autocomplete="off">
 <div id="groups"></div>
@@ -139,17 +140,54 @@ async function addLink(u) {
   if (isMine('y' + v)) return say('This track is already in your list.');
   say('Adding…'); let artist = '', title = 'YouTube track';
   try { const d = await (await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v))).json(); [artist, title] = split(d.title || title); artist ||= (d.author_name || '').replace(/ - Topic$/, ''); } catch {}
-  $('url').value = ''; keep({id: 'y' + v, artist, title, tags: [], youtube: 'https://www.youtube.com/watch?v=' + v, own: true});
+  $('url').value = ''; keep({id: 'y' + v, artist, title, tags: guess(artist, ''), youtube: 'https://www.youtube.com/watch?v=' + v, own: true});
+}
+// ---------- sorting: tags inside the file first, then other tracks by the same artist, otherwise "unsorted"
+const NONE = 'unsorted', GENRE = [['metalcore', /metal|hardcore|djent/i], ['rap', /rap|hip.?hop|trap|grime|drill/i], ['ambient', /ambient|new age|drone|classical/i], ['electronic', /electro|techno|house|trance|edm|drum.?(and|&|n).?bass|dubstep|synth|idm/i], ['rock', /rock|punk|grunge|shoegaze/i], ['pop', /pop|disco/i]];
+const ID3 = {7: 'Hip-Hop', 9: 'Metal', 13: 'Pop', 15: 'Rap', 17: 'Rock', 18: 'Techno', 20: 'Rock', 26: 'Ambient', 31: 'Trance', 35: 'House', 40: 'Rock', 43: 'Punk', 52: 'Electronic'};
+const genre = g => { const n = (g || '').match(/^\(?(\d+)\)?/); const s = (n && ID3[+n[1]] || '') + ' ' + (g || ''); return (GENRE.find(([, x]) => x.test(s)) || [])[0]; };
+async function meta(f) {
+  const out = {}, cut = async (a, b) => new Uint8Array(await f.slice(a, b).arrayBuffer()), txt = (b, e = 'utf-8') => new TextDecoder(e).decode(b).replace(/\0+$/, '').split('\0')[0].trim();
+  const h = await cut(0, 10), sync = (b, i) => b[i] << 21 | b[i+1] << 14 | b[i+2] << 7 | b[i+3], big = (b, i, n = 4) => { let v = 0; while (n--) v = v * 256 + b[i++]; return v; };
+  if (txt(h.slice(0, 3)) === 'ID3') {
+    const b = await cut(10, 10 + Math.min(sync(h, 6), 4e6)), v2 = h[3] === 2, n = v2 ? 6 : 10, want = {TIT2: 'title', TT2: 'title', TPE1: 'artist', TP1: 'artist', TCON: 'genre', TCO: 'genre'};
+    for (let i = 0; i + n < b.length && b[i];) {
+      const id = txt(b.slice(i, i + (v2 ? 3 : 4))), len = v2 ? big(b, i + 3, 3) : h[3] === 4 ? sync(b, i + 4) : big(b, i + 4); if (len < 1) break;
+      if (want[id]) { const d = b.slice(i + n + 1, i + n + len); out[want[id]] = txt(d, ['windows-1252', d[0] === 0xfe ? 'utf-16be' : 'utf-16le', 'utf-16be', 'utf-8'][b[i + n]] || 'utf-8').replace(/^\ufeff/, ''); }
+      i += n + len;
+    }
+  } else if (txt(h.slice(0, 4)) === 'fLaC') {
+    for (let p = 4, k = 0; k < 64; k++) {
+      const b = await cut(p, p + 4), len = big(b, 1, 3); if (b.length < 4) break;
+      if ((b[0] & 127) === 4) {
+        const d = await cut(p + 4, p + 4 + Math.min(len, 1e6)), le = i => d[i] | d[i+1] << 8 | d[i+2] << 16 | d[i+3] << 24; let i = 4 + le(0), n = le(i); i += 4;
+        while (n-- > 0 && i < d.length) { const [k2, ...v] = new TextDecoder().decode(d.slice(i + 4, i + 4 + le(i))).split('='); if (/^(title|artist|genre)$/i.test(k2)) out[k2.toLowerCase()] ||= v.join('=').trim(); i += 4 + le(i); }
+        break;
+      }
+      if (b[0] & 128) break; p += 4 + len;
+    }
+  } else if (txt(h.slice(4, 8)) === 'ftyp') {
+    for (const b of [await cut(0, 1e6), f.size > 1e6 ? await cut(Math.max(1e6, f.size - 2e6), f.size) : new Uint8Array()])
+      for (let i = 0; i + 24 < b.length; i++) if (b[i] === 0xa9) { const k = {nam: 'title', ART: 'artist', gen: 'genre'}[txt(b.slice(i + 1, i + 4))]; if (k && txt(b.slice(i + 8, i + 12)) === 'data') out[k] ||= txt(b.slice(i + 20, i + 4 + big(b, i + 4))); }
+  }
+  return out;
+}
+function guess(artist, g) {
+  const own = genre(g); if (own) return [own]; const a = norm(artist);
+  const kin = [...mine, ...data.tracks].find(t => a && norm(t.artist) === a && t.tags.some(x => data.groups.genre?.includes(x)));
+  return kin ? kin.tags.filter(x => data.groups.genre.includes(x)) : [];
 }
 async function addFiles(fs) {
-  navigator.storage?.persist?.().catch(() => {}); let n = 0;
+  navigator.storage?.persist?.().catch(() => {}); let n = 0, same = 0, loose = 0; const has = new Set(mine.map(t => norm(t.artist + '|' + t.title)));
   for (const f of fs) {
-    const [artist, title] = split(f.name.replace(/\.\w+$/, '').replace(/_/g, ' '));
-    const t = {id: 'f' + Date.now().toString(36) + (n++).toString(36), artist: artist || 'My file', title, tags: [], o: last(), date: today(), local: true, own: true};
+    say(`Adding ${n + same + 1} of ${fs.length}…`);
+    const [a, b] = split(f.name.replace(/\.\w+$/, '').replace(/_/g, ' ')), m = await meta(f).catch(() => ({})), artist = m.artist || a, title = m.title || b;
+    const key = norm((artist || 'My file') + '|' + title); if (has.has(key)) { same++; continue; } has.add(key);
+    const t = {id: 'f' + Date.now().toString(36) + (n++).toString(36), artist: artist || 'My file', title, tags: guess(artist, m.genre), o: last(), date: today(), local: true, own: true}; if (!t.tags.length) loose++;
     try { await tx(['blob'], 'readwrite', x => { x.objectStore('blob').put(f, t.id); }); await save(t); mine.push(t); }
     catch (e) { say(/quota/i.test(e?.name) ? 'No space left on this device.' : 'Could not add ' + f.name); draw(); return; }
   }
-  say(''); draw();
+  say(`Added ${n}` + (same ? `, ${same} already here` : '') + (loose ? `. ${loose} went to “${NONE}”` : '')); draw();
 }
 const chan = () => data.tracks.filter(t => !hidden.has(t.id));
 const my = () => mine.map(t => { const c = data.tracks.find(x => x.id === t.id); return c ? {...c, o: t.o, n: t.o} : {...t, n: t.o}; });
@@ -157,11 +195,12 @@ const pool = () => view === 'mine' ? my() : chan();
 
 function found(tags) {
   const words = norm($('q').value).split(/\s+/).filter(Boolean);
-  return pool().filter(t => [...tags].every(x => t.tags.includes(x)) && words.every(w =>
+  return pool().filter(t => [...tags].every(x => x === NONE ? !t.tags.length : t.tags.includes(x)) && words.every(w =>
     w[0] === '#' ? t.tags.some(x => norm(x).startsWith(w.slice(1))) : norm(t.artist + ' ' + t.title).includes(w)));
 }
 function chips() {
   const known = Object.values(data.groups).flat(), used = new Set(pool().flatMap(t => t.tags));
+  if (view === 'mine' && pool().some(t => !t.tags.length)) used.add(NONE); else on.delete(NONE);
   const rows = {...data.groups, more: [...used].filter(t => !known.includes(t)).sort()};
   $('groups').replaceChildren(...Object.entries(rows).map(([name, tags]) => {
     const box = el('div', {className: 'group'}); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name);
@@ -245,6 +284,8 @@ audio.onerror = () => { if (own(byId(cur) || {})) failed('Could not play this fi
 audio.ontimeupdate = () => { if (audio.duration) $('seek').value = audio.currentTime / audio.duration * 1000; };
 $('seek').oninput = () => { if (audio.duration) audio.currentTime = $('seek').value / 1000 * audio.duration; };
 $('toggle').onclick = toggle; $('prev').onclick = () => step(-1); $('next').onclick = () => step(1);
+// YouTube must not play while nobody sees it
+document.addEventListener('visibilitychange', () => { const t = byId(cur); if (document.hidden && t && !own(t)) { try { yt?.pauseVideo?.(); } catch {} } });
 if ('mediaSession' in navigator) for (const [a, f] of [['previoustrack', () => step(-1)], ['nexttrack', () => step(1)]]) try { navigator.mediaSession.setActionHandler(a, f); } catch {}
 
 function pic(t) {
@@ -279,7 +320,7 @@ function row(t) {
     for (const [k, n] of [['youtube', 'YouTube'], ['spotify', 'Spotify'], ['tidal', 'Tidal'], ['bandcamp', 'Bandcamp']]) if (web(t[k])) acts.append(link(n, web(t[k])));
     if (view === 'mine') {
       const me = mine.find(x => x.id === t.id);
-      if (me?.own || t.local) m.append(el('div', {className: 'set'}, ...Object.keys(MOOD).map(x => { const b = act(x, () => { const old = me.tags; me.tags = old.includes(x) ? [] : [x]; change(() => save(me), () => { me.tags = old; }); }); b.setAttribute('aria-pressed', me.tags.includes(x)); return b; })));
+      if (me?.own || t.local) m.append(el('div', {className: 'set'}, ...[...Object.keys(MOOD), ...(data.groups.genre || [])].map(x => { const b = act(x, () => { const old = me.tags, group = MOOD[x] ? Object.keys(MOOD) : data.groups.genre; me.tags = old.filter(y => !group.includes(y)).concat(old.includes(x) ? [] : [x]); change(() => save(me), () => { me.tags = old; }); }); b.setAttribute('aria-pressed', me.tags.includes(x)); return b; })));
       if (sorts.mine === 'my order') { const ls = shown(), i = ls.findIndex(x => x.id === t.id); acts.append(act('↑', () => move(t, -1), {disabled: !i, ariaLabel: 'Move up'}), act('↓', () => move(t, 1), {disabled: i === ls.length - 1, ariaLabel: 'Move down'})); }
       acts.append(act('Remove', () => drop(t)));
     } else acts.append(isMine(t.id) ? act('✓ In my tracks', () => drop(t)) : act('＋ My tracks', () => keep(t)), act('Hide', () => hide(t.id, true)));
