@@ -1,0 +1,28 @@
+{
+ "channel": "official_repeat",
+ "groups": {
+  "mood": [
+   "night",
+   "heavy",
+   "drive",
+   "calm",
+   "sad"
+  ],
+  "genre": [
+   "metalcore",
+   "rock",
+   "electronic",
+   "rap",
+   "pop",
+   "ambient"
+  ],
+  "type": [
+   "discovery",
+   "cover",
+   "live",
+   "album",
+   "favorite"
+  ]
+ },
+ "tracks": []
+}
