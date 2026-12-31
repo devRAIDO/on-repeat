@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ON:repeat</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#0d0d0f;--card:#161619;--line:#2a2a2e;--fg:#eceae4;--dim:#9a9994;--red:#c8483c}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 Ubuntu,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:640px;margin:0 auto;padding:20px 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font-size:26px;font-weight:500;margin:0;letter-spacing:-.01em}
+.line{color:var(--dim);margin:2px 0 18px}
+button,input,a.b{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+input{width:100%;height:46px;padding:0 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+input::placeholder{color:var(--dim)}
+.group{display:flex;gap:8px;overflow-x:auto;margin:10px -16px 0;padding:2px 16px;scrollbar-width:none}
+.group::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:38px;padding:0 13px;border:1px solid var(--line);border-radius:19px;background:none;cursor:pointer;white-space:nowrap}
+.chip small{color:var(--dim);margin-left:5px;font-size:13px}
+.chip[aria-pressed=true]{background:var(--fg);border-color:var(--fg);color:var(--bg)}
+.chip[aria-pressed=true] small{color:#55544f}
+.chip:disabled{opacity:.35;cursor:default}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:7px;background:var(--m)}
+.bar{display:flex;justify-content:space-between;align-items:center;margin:16px 0 4px;color:var(--dim);min-height:40px}
+.bar button{background:none;border:0;padding:8px 0 8px 16px;cursor:pointer;color:var(--fg)}
+ul{list-style:none;margin:0;padding:0}
+li{border-top:1px solid var(--line)}
+.row{display:flex;gap:14px;align-items:center;width:100%;padding:12px 0;background:none;border:0;text-align:left;cursor:pointer}
+.row img{width:60px;height:60px;border-radius:8px;background:var(--card);flex:none}
+.row b,.row span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row b{font-weight:500}.row span{color:var(--dim)}
+.row>div{min-width:0}
+.more{padding:0 0 16px 74px}
+.more p{margin:0 0 10px;overflow-wrap:anywhere}.more .t{color:var(--dim);font-size:14px}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+a.b{display:inline-flex;align-items:center;min-height:42px;padding:0 16px;border-radius:21px;border:1px solid var(--line);text-decoration:none}
+a.b.main{background:var(--red);border-color:var(--red);color:#fff}
+.empty{padding:36px 0;color:var(--dim);text-align:center}
+</style>
+</head>
+<body>
+<main>
+<h1>ON:repeat</h1>
+<p class="line">Life flows better on repeat ↻</p>
+<input id="q" type="search" placeholder="Artist, track or #tag" aria-label="Search tracks" autocomplete="off">
+<div id="groups"></div>
+<div class="bar"><span id="count" aria-live="polite"></span><span><button id="reset" hidden>clear</button><button id="sort">newest</button></span></div>
+<ul id="list"></ul>
+<p class="empty" id="empty">Loading…</p>
+</main>
+<script>
+const tg = window.Telegram?.WebApp, $ = id => document.getElementById(id);
+const MOOD = {night:'#5c6eb0',heavy:'#c8483c',drive:'#cc883e',calm:'#608e74',sad:'#88689e'};
+let data = {groups:{},tracks:[]}, on = new Set(), sort = 'newest', open = null;
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const norm = s => s.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '');
+const web = u => { try { const x = new URL(u); return x.protocol === 'https:' ? x.href : ''; } catch { return ''; } };
+
+function found(tags) {
+  const words = norm($('q').value).split(/\s+/).filter(Boolean);
+  return data.tracks.filter(t => [...tags].every(x => t.tags.includes(x)) && words.every(w =>
+    w[0] === '#' ? t.tags.some(x => norm(x).startsWith(w.slice(1))) : norm(t.artist + ' ' + t.title).includes(w)));
+}
+function chips() {
+  const known = Object.values(data.groups).flat(), used = new Set(data.tracks.flatMap(t => t.tags));
+  const rows = {...data.groups, more: [...used].filter(t => !known.includes(t)).sort()};
+  $('groups').replaceChildren(...Object.entries(rows).map(([name, tags]) => {
+    const box = el('div', {className: 'group'}); box.setAttribute('role', 'group'); box.setAttribute('aria-label', name);
+    for (const t of tags.filter(t => used.has(t))) {
+      const n = found(new Set([...on, t])).length, b = el('button', {className: 'chip', type: 'button', disabled: !n && !on.has(t)});
+      if (MOOD[t]) { const d = el('i', {className: 'dot'}); d.style.setProperty('--m', MOOD[t]); b.append(d); }
+      b.append(t, el('small', {textContent: n})); b.setAttribute('aria-pressed', on.has(t));
+      b.onclick = () => { const x = box.scrollLeft, i = [...$('groups').children].indexOf(box); on.has(t) ? on.delete(t) : on.add(t); tg?.HapticFeedback?.selectionChanged(); draw(); $('groups').children[i].scrollLeft = x; };
+      box.append(b);
+    }
+    return box;
+  }).filter(b => b.children.length));
+}
+function link(text, url, main, inTg) {
+  const a = el('a', {className: 'b' + (main ? ' main' : ''), href: url, textContent: text, target: '_blank', rel: 'noopener'});
+  a.onclick = e => { if (tg?.initData) { e.preventDefault(); inTg ? tg.openTelegramLink(url) : tg.openLink(url); } };
+  return a;
+}
+function row(t) {
+  const li = el('li'), b = el('button', {className: 'row', type: 'button'},
+    el('img', {src: 'covers/' + t.cover + '.jpg', alt: '', loading: 'lazy', width: 60, height: 60}),
+    el('div', {}, el('b', {textContent: t.title}), el('span', {textContent: t.artist})));
+  b.setAttribute('aria-expanded', open === t.id);
+  b.onclick = () => { open = open === t.id ? null : t.id; draw(); };
+  li.append(b);
+  if (open === t.id) {
+    const q = encodeURIComponent(t.artist + ' ' + t.title), m = el('div', {className: 'more'});
+    if (t.note) m.append(el('p', {textContent: t.note}));
+    m.append(el('p', {className: 't', textContent: [t.moment && 'best moment ' + t.moment, t.tags.map(x => '#' + x).join(' '), t.date].filter(Boolean).join('  ·  ')}));
+    m.append(el('div', {className: 'acts'}, link('Open post', `https://t.me/${data.channel}/${t.id}`, true, true),
+      link('YouTube', web(t.youtube) || 'https://www.youtube.com/results?search_query=' + q),
+      link('Spotify', web(t.spotify) || 'https://open.spotify.com/search/' + q)));
+    li.append(m);
+  }
+  return li;
+}
+function draw() {
+  chips();
+  const list = found(on).sort(sort === 'newest' ? (a, b) => b.id - a.id : (a, b) => a.artist.localeCompare(b.artist) || a.title.localeCompare(b.title));
+  $('list').replaceChildren(...list.map(row));
+  $('count').textContent = data.tracks.length ? `${list.length} ${list.length === 1 ? 'track' : 'tracks'}` : '';
+  $('reset').hidden = !on.size && !$('q').value; $('sort').textContent = sort; $('sort').hidden = !data.tracks.length;
+  $('empty').hidden = !!list.length;
+  $('empty').textContent = data.tracks.length ? 'No tracks match. Try fewer tags.' : 'No tracks yet. The first one is on its way.';
+}
+$('q').oninput = draw;
+$('sort').onclick = () => { sort = sort === 'newest' ? 'artist' : 'newest'; draw(); };
+$('reset').onclick = () => { on.clear(); $('q').value = ''; draw(); };
+try { tg?.ready(); tg?.expand(); tg?.setHeaderColor?.('#0d0d0f'); tg?.setBackgroundColor?.('#0d0d0f'); } catch {}
+fetch('tracks.json', {cache: 'no-cache'}).then(r => { if (!r.ok) throw 0; return r.json(); }).then(d => {
+  data = d; const all = new Set(d.tracks.flatMap(t => t.tags));
+  const start = tg?.initDataUnsafe?.start_param || new URLSearchParams(location.search).get('tags') || '';
+  start.split('-').filter(t => all.has(t)).forEach(t => on.add(t)); draw();
+}).catch(() => { $('empty').textContent = 'Could not load the tracks. Close and open again.'; });
+</script>
+</body>
+</html>
