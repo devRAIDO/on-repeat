@@ -24,5 +24,26 @@
    "favorite"
   ]
  },
- "tracks": []
+ "tracks": [
+  {
+   "id": "b3",
+   "artist": "prodREMY",
+   "title": "Дорога Домой",
+   "note": "",
+   "moment": "",
+   "tags": [
+    "sad",
+    "rap"
+   ],
+   "youtube": "",
+   "spotify": "",
+   "tidal": "",
+   "bandcamp": "",
+   "date": "2026-12-31",
+   "audio": "audio/d092128c560615c5.m4a",
+   "credit": "CC BY 4.0",
+   "license": "https://creativecommons.org/licenses/by/4.0/",
+   "cover": "160cae0022d7"
+  }
+ ]
 }
