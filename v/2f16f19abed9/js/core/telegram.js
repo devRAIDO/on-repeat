@@ -1,0 +1,17 @@
+// The only place that knows about Telegram. Outside Telegram everything still works.
+export function createTelegram(tg = globalThis.Telegram?.WebApp) {
+  const inside = !!tg?.initData, here = inside || !!tg?.platform && tg.platform !== 'unknown', stack = [], last = () => stack.at(-1)?.(), dark = '#0e0d0e';
+  const show = () => { if (here) { const b = tg.BackButton; stack.length ? b?.show() : b?.hide(); } else if (stack.length && !history.state?.on) history.pushState({on: 1}, ''); };
+  if (here) tg.BackButton?.onClick(last); else globalThis.addEventListener?.('popstate', () => { last(); show(); });
+  return {
+    inside, here, start: tg?.initDataUnsafe?.start_param || '', lang: tg?.initDataUnsafe?.user?.language_code || globalThis.navigator?.language || 'en',
+    cloud: inside && tg.isVersionAtLeast?.('6.9') ? tg.CloudStorage : null,
+    ready() { try { tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.(); tg?.setHeaderColor?.(dark); tg?.setBackgroundColor?.(dark); tg?.setBottomBarColor?.(dark); } catch {} },
+    tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
+    open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
+    // Studio only: gives the post to the bot and closes. Works when opened with the keyboard button of the bot.
+    canSend: here && !inside && typeof tg?.sendData === 'function', send(data) { tg.sendData(data); },
+    // The system back button closes the newest open thing. Returns a function that forgets it.
+    back(f) { stack.push(f); show(); return () => { const i = stack.lastIndexOf(f); if (i >= 0) stack.splice(i, 1); show(); }; },
+  };
+}
