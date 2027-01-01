@@ -4,6 +4,7 @@ import {createInstall} from './core/install.js';
 import {createWords} from './core/words.js';
 import {createTouch} from './core/touch.js';
 import {createFolderMemory} from './core/folder.js';
+import {createFresh, createSource, outdated} from './core/fresh.js';
 import * as titles from './core/titles.js';
 import {angle, around, gap, near} from './core/mood.js';
 import {esc, grooves, icon, row as drawRow, secs} from './core/draw.js';
@@ -133,11 +134,20 @@ addEventListener('resize', () => { feel.size(); if (ui.tab === 'posts') grooves(
 // ---------- start
 // The last list is shown at once, the newest one arrives behind it.
 let shown = ''; const take = text => { const d = JSON.parse(text); if (!Array.isArray(d.tracks)) throw 0; data = {bot: '', ...d}; shown = text; ui.status = 'ok'; };
-async function load() { if (!shown) ui.status = 'loading'; try { const r = await fetch('tracks.json', {cache: 'no-cache'}); if (!r.ok) throw 0; const text = await r.text(), same = text === shown; if (!same) take(text); try { localStorage.list = text; } catch {} songs.only(data.tracks.map(audioPath).filter(Boolean).map(p => BASE + p)); return !same; } catch { if (!shown) ui.status = 'error'; } }
-async function renew() { if (!await load() || tray.open || finder.open || document.activeElement?.matches('input')) return; const y = main.scrollTop; draw(); main.scrollTop = y; }
+const newest = createSource('tracks.json'); async function load() { if (!shown) ui.status = 'loading'; try { const text = await newest(), same = text === shown; if (!same) take(text); try { localStorage.list = text; } catch {} songs.only(data.tracks.map(audioPath).filter(Boolean).map(p => BASE + p)); return !same; } catch { if (!shown) ui.status = 'error'; } }
+// New posts and songs appear by themselves. What the person is doing now is never interrupted: then the change waits for the next look.
+let stale = false; async function renew() {
+  const had = posts().map(p => p.id); if (await load()) { stale = true; if (posts().some(p => !had.includes(p.id)) && had.length) news = true; }
+  if (tray.open || finder.open || document.activeElement?.matches('input') || !$('full').hidden) return; if (outdated(data.v)) { if (!player.state.playing && !player.state.loading) { keepPlace(); return location.reload(); } sessionStorage.removeItem('asked'); }
+  if (!stale) return; stale = false; const y = main.scrollTop, edge = main.getBoundingClientRect().top, read = ui.tab === 'posts' && y > 60 && [...main.querySelectorAll('[data-post]')].find(p => p.getBoundingClientRect().bottom > edge), id = read ? read.dataset.post : '', at = read ? read.getBoundingClientRect().top : 0;
+  if (ui.tab === 'saved') redraw(); else draw(); main.scrollTop = y;
+  // The post being read stays in place. Heights out of sight are only estimates, so the post itself is the anchor, checked again once they are real.
+  const hold = () => { const p = id && main.querySelector(`[data-post="${CSS.escape(id)}"]`); if (p) main.scrollTop += p.getBoundingClientRect().top - at; }; hold(); let n = id ? 5 : 0; const settle = () => { if (n-- > 0) { hold(); requestAnimationFrame(settle); } }; settle();
+  if (news && (ui.tab !== 'posts' || y > 60)) toast.show(t('fresh'), {label: t('show'), mark: 'posts', run: () => { ui.tab = 'posts'; draw(true); }}); news = false;
+} let news = false;
 tg.ready(); createInstall().start(BASE); const link = (tg.start || new URLSearchParams(location.search).get('startapp') || '').match(/^[pbx]-?\d+$/)?.[0]; if (!link && ['feel', 'posts', 'saved'].includes(prefs.tab)) ui.tab = prefs.tab; draw(true);
-try { take(localStorage.list); } catch {} const known = shown && (!link || (link[0] === 'x' ? track('p' + link.slice(1)) : track(link))); if (known) setTimeout(renew);
+try { take(localStorage.list); } catch {} const known = shown && (!link || (link[0] === 'x' ? track('p' + link.slice(1)) : track(link))); 
 const [, problems] = await Promise.all([known || load(), mine.load(), albums.load().catch(() => {})]); if (problems.length) toast.show(t('nosave')); const at = prefs.place, p = link && (link[0] === 'x' ? track(track('p' + link.slice(1))?.pair) : track(link)); if (p?.post) ui.tab = 'posts'; draw(true);
 if (p) { if (p.post) main.querySelector(`[data-post="${CSS.escape(p.id)}"]`)?.scrollIntoView({block: 'start'}); if (playable(p)) start(p.id, ['groove', 'disc', 'digits'].includes(p.v) ? secs(p.at) : 0); }
 else if (at && playable(track(at.id))) { try { queue.restore(at.queue); player.prepare(at.id, at.pos, at.len); } catch {} }
-document.documentElement.dataset.ready = '1';
+const fresh = createFresh(renew); tg.awake(fresh.look); if (known) fresh.look(); document.documentElement.dataset.ready = '1';
