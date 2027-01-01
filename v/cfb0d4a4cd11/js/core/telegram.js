@@ -10,7 +10,7 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
     // Studio only: gives the post to the bot and closes. Works when opened with the keyboard button of the bot.
-    canSend: here && !inside && typeof tg?.sendData === 'function', send(data) { tg.sendData(data); },
+    canSend: here && !inside && typeof tg?.sendData === 'function', send(data) { tg.sendData(data); }, close() { if (!here) return false; tg.close(); return true; },
     // The system back button closes the newest open thing. Returns a function that forgets it.
     back(f) { stack.push(f); show(); return () => { const i = stack.lastIndexOf(f); if (i >= 0) stack.splice(i, 1); show(); }; },
   };

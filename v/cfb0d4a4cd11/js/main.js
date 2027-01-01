@@ -35,7 +35,7 @@ const prefs = (() => { try { return JSON.parse(localStorage.prefs) || {}; } catc
 const ui = {tab: 'feel', g: near(Number.isFinite(prefs.g) ? prefs.g : 270).g, q: '', status: 'loading'}; let data = {channel: '', bot: '', tracks: []}, blobUrl = '', player;
 
 // ---------- what is what
-const track = id => data.tracks.find(x => x.id === id) || mine.get(id), audioPath = x => /^audio\/[\w.]+$/.test(x?.audio || '') ? x.audio : '', playable = x => !!x && !!(audioPath(x) || x.local || titles.youtubeId(x.youtube));
+const track = id => data.tracks.find(x => x.id === id) || mine.get(id), audioPath = x => /^audio\/[\w.-]+$/.test(x?.audio || '') ? x.audio : '', playable = x => !!x && !!(audioPath(x) || x.local || titles.youtubeId(x.youtube));
 const all = () => { const seen = new Set(); return [...data.tracks].reverse().filter(x => { const k = norm(x.artist + '\n' + x.title); return playable(x) && !seen.has(k) && seen.add(k); }); }, posts = () => data.tracks.filter(x => x.post && !x.extra).sort((a, b) => b.post - a.post), norm = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const find = (q, list) => { const w = norm(q).split(/\s+/).filter(Boolean); return list.filter(x => { const s = norm([x.artist, x.title, (x.tags || []).join(' '), x.year || '', t(near(angle(x)).id), near(angle(x)).id].join(' ')); return w.every(k => s.includes(k)); }); };
 const keptIds = () => mine.all().slice().sort((a, b) => b.o - a.o).map(x => x.id).filter(track), recordsList = () => albums.all().reverse().map(a => ({id: a.id, name: a.name, g: Math.floor(a.date / 1000) * 137 % 360})), inRecord = id => id ? (albums.get(id)?.ids || []).filter(track) : keptIds();
@@ -85,7 +85,7 @@ function drawList() {
   const box = $('list'); if (!box) return; const none = (k, more = '') => `<p class="none">${esc(t(k))}</p>${more}`;
   if (ui.status !== 'ok' && !all().length) box.innerHTML = ui.status === 'loading' ? none('wait') : none('failed', `<button class="btn wide" type="button" data-a="retry">${esc(t('retry'))}</button>`);
   else if (ui.q.trim()) box.innerHTML = find(ui.q, all()).map(row).join('') || none('none');
-  else { const [a, b] = feelList(); box.innerHTML = (prefs.swiped ? '' : `<p class="note hint">${esc(t('hint'))}</p>`) + a.map(row).join('') + (b.length ? `<p class="note">${esc(t('close2'))}</p>` + b.map(row).join('') : '') || none('notracks'); } marks();
+  else { const [a, b] = feelList(); box.innerHTML = !a.length && !b.length ? none('notracks') : (prefs.swiped ? '' : `<p class="note hint">${esc(t('hint'))}</p>`) + a.map(row).join('') + (b.length ? `<p class="note">${esc(t('close2'))}</p>` + b.map(row).join('') : ''); } marks();
 }
 function marks() {
   const s = player.state, x = track(s.id), ids = tray.ids; feel.hub(s.playing && !!x && near(angle(x)) === near(ui.g)); document.querySelectorAll('.heart').forEach(b => b.setAttribute('aria-pressed', mine.has(b.dataset.i)));
