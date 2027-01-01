@@ -2,6 +2,7 @@
 import {createTelegram} from './core/telegram.js';
 import {createWords} from './core/words.js';
 import {createTouch} from './core/touch.js';
+import {createFresh, outdated} from './core/fresh.js';
 import * as titles from './core/titles.js';
 import {MOODS, angle, near, tint} from './core/mood.js';
 import {art, blank, calm, disc, esc, grooves, icon, record, secs} from './core/draw.js';
@@ -12,7 +13,7 @@ import {createHands} from './ui/posts.js';
 const LOOKS = [['sleeve', 'Конверт', 'Де ти це чуєш? Одна деталь'], ['groove', 'Борозна', 'Що стається в цю секунду?'], ['clock', 'Година', 'Для якої години ця пісня?'], ['discs', 'Пара', 'Між чим вибір?'], ['label', 'Етикетка', 'Про що пісня питає тебе?'], ['disc', 'Диск', 'Що стається в цю секунду?'], ['digits', 'Цифри', 'Що стається в цю секунду?'], ['text', 'Слова', 'Де ти це чуєш? Одна деталь'], ['quiet', 'Тиша', '']];
 const RIGHTS = [['own', 'Моя музика'], ['artist', 'Артист дозволив'], ['cc0', 'CC0'], ['', 'Не додавати файл']];
 const $ = id => document.getElementById(id), main = $('main'), tg = createTelegram(), words = createWords('uk'), touch = createTouch(document.body, tg.tick); document.documentElement.lang = 'uk'; document.body.classList.add('studio');
-const toast = createToast($('toast'), {place: () => ({top: '12px', bottom: 'auto'})}), finder = createFinder($('over'), {words, row: x => `<div class="row"><button class="main" type="button" data-a="chosen" data-i="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.artist)}</span></button></div>`});
+const toast = createToast($('toast'), {place: () => ({top: '12px', bottom: 'auto'})}), finder = createFinder($('over'), {words, row: (x, _, s) => `<div class="row"><div class="in"><button class="main" type="button" data-a="chosen" data-i="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.artist || (x.id === 'new' ? 'новий трек, виконавця впишеш на картці' : ''))}</span></button>${s.bin && /^[pb]-?\d+$/.test(x.id) ? `<button class="ico" type="button" data-a="erase" data-i="${esc(x.id)}" aria-label="Видалити: ${esc(x.title)}">${icon('bin')}</button>` : ''}</div></div>`});
 const store = (() => { try { return JSON.parse(localStorage.studio) || {}; } catch { return {}; } })(), keep = () => { try { const d = draft(); if (d) store[d.key] = d; localStorage.studio = JSON.stringify(Object.fromEntries(Object.entries(store).slice(-20))); } catch {} };
 let tracks = [], list = [], cur = 0, side = 'a', live = null; const draft = () => list[cur], half = () => draft()?.v === 'discs' && side === 'b' && draft().b || draft(), look = () => Math.max(0, LOOKS.findIndex(x => x[0] === draft().v));
 const fresh = (key, x) => ({key, artist: '', title: '', youtube: '', tags: [], g: 270, v: 'sleeve', at: '1:00', say: '', tr: '', auto: '', b: null, to: ['repeat'], right: '', file: false, attach: false, ...x, ...store[key]});
@@ -42,10 +43,13 @@ const low = s => String(s).toLowerCase().trim(), same = (a, b) => low(a.artist) 
 
 // ---------- a track: from the app, by a YouTube link, or just "Artist - Title"
 const made = new Map(); let asked = '';
-function choose(title, done) {
-  finder.show({title, hint: 'Назва, Artist - Title або YouTube', empty: 'Напиши Artist - Title або встав посилання YouTube', done, find(q) {
+// A file cannot go through the app: Telegram lets it send the bot only text. So the way to the chat is the first thing to see.
+const link = q => /^https:\/\/\S+$/.test(q.trim()) && !titles.youtubeId(q.trim());
+const ways = q => link(q) ? `<button class="way" type="button" data-a="give">${icon('send')}<span><b>Передати посилання боту</b><small>Він впише назву, і трек чекатиме тут</small></span></button>` : q ? '' : `<button class="way" type="button" data-a="tofile">${icon('file')}<span><b>Надіслати файл</b><small>Studio закриється. Додай пісню скріпкою в чаті з ботом</small></span></button>`;
+function choose(title, done, bin = false) {
+  finder.show({title, hint: 'Посилання або Виконавець - Назва', note: tracks.length ? 'Уже в застосунку' : '', empty: 'У застосунку ще немає пісень', extra: ways, bin, done, find(q) {
     const y = titles.youtubeId(q.trim()); if (y) { const key = 'y' + y; if (made.has(key)) return [made.get(key)]; if (asked !== y) { asked = y; tube(y).then(x => { made.set(key, x); if (finder.open) finder.draw(); }); } return []; }
-    const w = low(q).split(/\s+/), l = tracks.filter(x => w.every(k => low(`${x.artist} ${x.title}`).includes(k))).slice(0, 40), [a, b] = titles.split(q.trim()); if (a && b && !l.some(x => same(x, {artist: a, title: b}))) { const x = {id: 'new', artist: a, title: b, g: 270}; made.set('new', x); return [x, ...l]; } return l; }});
+    if (link(q)) return []; const w = low(q).split(/\s+/), l = tracks.filter(x => w.every(k => low(`${x.artist} ${x.title}`).includes(k))).slice(0, 40), [a, b] = titles.split(q.trim()); if (a && b && !l.some(x => same(x, {artist: a, title: b}))) { const x = {id: 'new', artist: a, title: b, g: 270}; made.set('new', x); return [x, ...l]; } if (q.trim() && !(a && b)) { const x = {id: 'new', artist: '', title: q.trim().slice(0, 120), g: 270}; made.set('new', x); return [...l, x]; } return l; }});
 }
 async function tube(id) { const url = 'https://www.youtube.com/watch?v=' + id; let artist = '', title = 'YouTube'; try { const d = await (await fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(url))).json(); [artist, title] = titles.split(d.title || title); artist ||= String(d.author_name || '').replace(/ - Topic$/, ''); } catch {} return {id: 'y' + id, artist, title, youtube: url, g: 270}; }
 // `own`: the track that came with this draft. Its file belongs to it, also after the two change places.
@@ -58,6 +62,7 @@ let turn = 0; async function translate() { const d = draft(), text = d.say.trim(
 function turnTo(i, way) { i = (i + LOOKS.length) % LOOKS.length; const d = draft(), hours = /^\d\d:/.test(d.at); d.v = LOOKS[i][0]; if (d.v === 'clock' && !hours) { d.sec = d.at; d.at = '23:00'; } if (d.v !== 'clock' && hours) d.at = d.sec || '1:00'; side = 'a'; if (live) { audio.pause(); live = null; } draw(); if (!calm) $('card').animate([{transform: `translateX(${way * 70}px)`, opacity: 0}, {}], {duration: 260, easing: 'ease-out'}); }
 const closeAsk = () => { $('tray').classList.remove('up'); $('tray').inert = true; };
 function ask() { $('tray').inert = false; $('tray').innerHTML = `<header><span class="tx"><b>Чому файл можна поширювати?</b><span>Його зможе завантажити кожен читач каналу</span></span><button class="ico" type="button" data-a="unask" aria-label="Закрити">${icon('x')}</button></header><div class="answers">${RIGHTS.map(([k, n]) => `<button class="btn" type="button" data-a="right" data-i="${k}">${n}</button>`).join('')}</div>`; $('tray').classList.add('up'); }
+const post = x => { const out = JSON.stringify(x); if (tg.canSend) return tg.send(out); globalThis.lastPost = out; toast.show('Відкрий Studio кнопкою внизу чату з ботом'); };
 function send() {
   const d = draft(), part = o => ({...(o.id && !/^(new|y)/.test(o.id) && {id: o.id}), a: o.artist.trim(), t: o.title.trim(), y: o.youtube || '', g: Math.round(angle(o)), l: Math.round(o.len || 0)});
   const out = JSON.stringify({op: 'post', i: d.key, k: !!d.own, ...part(d), v: d.v, at: d.at, s: d.v === 'quiet' ? '' : d.say.trim(), r: d.v === 'quiet' ? '' : d.tr.trim(), to: d.to, right: d.right, f: d.file && (d.attach || d.to.includes('quality')) && !!d.right, ...(d.v === 'discs' && {b: part(d.b)})});
@@ -65,7 +70,8 @@ function send() {
 }
 touch.actions({
   draft(i) { keep(); cur = +i; side = 'a'; draw(); }, look: i => turnTo(+i, +i > look() ? 1 : -1), tone(g) { half().g = +g; draw(); }, hear, unask: closeAsk, to(k) { const l = draft().to; l.includes(k) ? l.splice(l.indexOf(k), 1) : l.push(k); bar(); keep(); }, attach() { draft().attach = !draft().attach; bar(); keep(); },
-  more: () => choose('Новий пост', x => { const key = x.id === 'new' ? 'n' + Date.now().toString(36) : 't' + x.id, old = list.findIndex(d => d.key === key); if (old >= 0) cur = old; else { list.unshift(fresh(key, {...brief(x), ...onSite(x)})); cur = 0; } side = 'a'; draw(); }),
+  more: () => choose('Додати трек', x => { const key = x.id === 'new' ? 'n' + Date.now().toString(36) : 't' + x.id, old = list.findIndex(d => d.key === key); if (old >= 0) cur = old; else { list.unshift(fresh(key, {...brief(x), ...onSite(x)})); cur = 0; } side = 'a'; draw(); }, true),
+  tofile() { if (!tg.close()) toast.show('Надішли пісню файлом у чат із ботом'); }, give: () => post({op: 'link', text: finder.state.q.trim().slice(0, 500)}), erase: id => post({op: 'del', id}),
   other: k => choose(k === 'b' ? 'Другий трек' : 'Перший трек', x => { const d = draft(); if (k === 'b') d.b = {...brief(x), ...onSite(x)}; else Object.assign(d, brief(x), onSite(x)); side = k; draw(); }),
   chosen(id) { const x = made.get(id) || tracks.find(y => y.id === id), {done} = finder.close(); if (x) done(x); }, found: () => finder.close(),
   swap() { const d = draft(), a = kept(d); Object.assign(d, {id: undefined}, kept(d.b)); d.b = a; if (live) { audio.pause(); live = null; } draw(); },
@@ -77,4 +83,4 @@ touch.on('input', e => { const d = draft(), el = e.target; if (el.id === 'say') 
 touch.on('focusin', e => { const h = e.target.closest('.pair .half'); if (h) side = h.dataset.k; }); touch.on('focusout', e => { if (e.target.id === 'say') translate(); }); touch.on('keydown', e => { if (e.key === 'Enter' && e.target.id === 'say') { e.preventDefault(); e.target.blur(); } if (e.key === 'Escape') finder.open ? finder.close() : closeAsk(); });
 addEventListener('resize', () => { grooves(main); grow(); }); document.fonts?.ready.then(grow);
 
-tg.ready(); list = inbox(); draw(); try { tracks = (await (await fetch('tracks.json', {cache: 'no-cache'})).json()).tracks || []; } catch {} document.documentElement.dataset.ready = '1';
+tg.ready(); list = inbox(); draw(); const load = async () => { const d = await (await fetch('tracks.json', {cache: 'no-cache'})).json(); tracks = d.tracks || []; if (finder.open) finder.draw(); else if (outdated(d.v) && !live && !document.activeElement?.matches('input,textarea') && !$('tray').classList.contains('up')) { keep(); location.reload(); } }; try { await load(); } catch {} createFresh(load); document.documentElement.dataset.ready = '1';
