@@ -11,7 +11,7 @@ export function createPlayer({engines, queue, source, changed, skip, ends = () =
   }
   async function open(id, at = 0, user = true) {
     const mine = ++turn; clearTimeout(timer); tapped = user; if (user) fails = 0; const last = active; active = null; last?.pause(); // stopped only when the engine changes: the lock screen player stays in place
-    Object.assign(s, {id, turn: mine, kind: '', playing: false, loading: true, error: '', pos: 0, len: 0}); emit();
+    Object.assign(s, {id, turn: mine, kind: '', playing: false, loading: true, error: '', pos: at, len: 0}); emit();
     let why = ''; const src = await Promise.resolve(source(id)).catch(e => { why = e?.say || ''; return null; }); if (mine !== turn) { last?.stop(); return; }
     if (last && engines[src?.kind] !== last) last.stop();
     if (!src) return fail(why || 'Nothing to play here');

@@ -7,6 +7,7 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     inside, here, start: tg?.initDataUnsafe?.start_param || '', lang: tg?.initDataUnsafe?.user?.language_code || globalThis.navigator?.language || 'en',
     cloud: inside && tg.isVersionAtLeast?.('6.9') ? tg.CloudStorage : null,
     ready() { try { tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.(); tg?.setHeaderColor?.(dark); tg?.setBackgroundColor?.(dark); tg?.setBottomBarColor?.(dark); } catch {} },
+    awake(f) { try { tg?.onEvent?.('activated', f); } catch {} }, // the app is on the screen again
     tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
     // Studio only: gives the post to the bot and closes. Works when opened with the keyboard button of the bot.

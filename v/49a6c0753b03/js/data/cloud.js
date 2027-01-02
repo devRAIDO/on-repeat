@@ -6,7 +6,7 @@ export function createCloud(cs, local = globalThis.localStorage) {
     set: (k, v) => ask('setItem', k, v), del: k => ask('removeItem', k),
   };
   return {
-    async all() { return Object.fromEntries(Object.keys(local).filter(k => /^[thas]_/.test(k)).map(k => [k, local.getItem(k)])); },
+    async all() { return Object.fromEntries(Object.keys(local).filter(k => /^[thask]_/.test(k)).map(k => [k, local.getItem(k)])); },
     async set(k, v) { local.setItem(k, v); }, async del(k) { local.removeItem(k); },
   };
 }

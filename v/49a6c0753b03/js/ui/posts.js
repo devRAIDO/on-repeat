@@ -6,6 +6,8 @@ export function postHtml(p, {track, row, w}) {
   const t = track(p.id), s = words(p, w), u = p.v === 'discs' && track(p.pair); if (u) return `<article class="post" data-post="${esc(p.id)}">${s}<div class="pair">${[t, u].map(x => `<button class="half" type="button" data-a="play" data-i="${esc(x.id)}">${record(x, 'data-fx="spin"')}<b>${esc(x.title)}</b><span class="dim">${esc(x.artist)}</span></button>`).join('')}</div></article>`;
   const from = ['groove', 'disc', 'digits'].includes(p.v) ? ` data-from="${esc(p.at)}"` : ''; return `<article class="post" data-post="${esc(p.id)}"><button class="tapb" type="button" data-a="play" data-i="${esc(t.id)}"${from} aria-label="${esc(t.title)}, ${esc(t.artist)}">${art(p.v === 'discs' ? {...p, v: 'sleeve'} : p, t, s, w.say(p))}</button>${row(t)}</article>`;
 }
+// The strip was moved by a finger: shows the author's moment again.
+export function rewind(b, t) { const el = b.querySelector('.grv'); if (!el) return; const at = b.dataset.from, f = clamp(secs(at) / length(t), 0, 1), c = el.querySelector('canvas'), i = el.querySelector('i'); c.dataset.f = f; i.textContent = at; i.style.left = clamp(f * 100, 7, 93) + '%'; groove(c, +c.dataset.w, f, c.dataset.c, 0, true); }
 // `act.edit()` is the draft in Studio, null in the app.
 export function createHands({touch, track, act}) {
   let fx = null; const SET = ['seek', 'dial', 'ring', 'digits'];
