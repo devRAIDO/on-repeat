@@ -1,13 +1,14 @@
 // Engine for YouTube, with the official player. The video stays visible and stops when the app is not on screen: YouTube's rules.
 // `where()` gives the box for the next video: inside a post, or in the player at the bottom.
-// Only the picture: our own player leads it. The video still answers to a tap, or an ad could not be skipped.
+// Only the picture: our own player leads it. While the song itself is on, touches stay with us (`clean`), or YouTube lays its title and links over it.
+// An ad gets its touches, or it could not be skipped.
 export function createYouTube(where) {
   let api, yt, box = null, want = null, clock;
   const script = () => api ||= new Promise((ok, no) => {
     window.onYouTubeIframeAPIReady = ok; const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api';
     s.onerror = () => { api = null; s.remove(); no(new Error('YouTube is not reachable')); }; document.head.append(s);
   });
-  const drop = () => { clearInterval(clock); try { yt?.destroy?.(); } catch {} yt = null; box?.replaceChildren(); box = null; };
+  const drop = () => { clearInterval(clock); box?.classList.remove('clean'); try { yt?.destroy?.(); } catch {} yt = null; box?.replaceChildren(); box = null; };
   const e = {
     on() {}, warm() { script().catch(() => {}); }, // the player of YouTube is ready before the first tap
     async load(id, at = 0) {
@@ -16,7 +17,7 @@ export function createYouTube(where) {
       box = host; const spot = document.createElement('div'); host.replaceChildren(spot); let me; const mine = () => me === yt;
       me = yt = new YT.Player(spot, {videoId: id, playerVars: {autoplay: 1, playsinline: 1, rel: 0, controls: 0, fs: 0, disablekb: 1, iv_load_policy: 3, start: Math.floor(at)}, events: {
         onReady() { if (!mine()) return; if (!want) yt.stopVideo(); else if (want.id !== id) yt.loadVideoById(want.id, want.at); },
-        onStateChange({data}) { if (!mine()) return; clearInterval(clock); if (data === 1) clock = setInterval(() => { if (want) e.on('time', {pos: yt.getCurrentTime?.() || 0, len: yt.getDuration?.() || 0}); }, 1000); if (want) e.on({0: 'end', 1: 'play', 2: 'pause'}[data] || ''); },
+        onStateChange({data}) { if (!mine()) return; if (data === 1) host.classList.add('clean'); else if (data < 0 || data === 5) host.classList.remove('clean'); clearInterval(clock); if (data === 1) clock = setInterval(() => { if (want) e.on('time', {pos: yt.getCurrentTime?.() || 0, len: yt.getDuration?.() || 0}); }, 1000); if (want) e.on({0: 'end', 1: 'play', 2: 'pause'}[data] || ''); },
         onError() { if (mine() && want) e.on('error', 'The owner allows this video only on YouTube'); }}});
     },
     play() { yt?.playVideo?.(); }, pause() { yt?.pauseVideo?.(); }, stop() { want = null; drop(); }, seek(s) { yt?.seekTo?.(s, true); }, volume(v) { yt?.setVolume?.(v * 100); },
