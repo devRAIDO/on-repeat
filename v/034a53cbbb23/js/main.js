@@ -53,17 +53,18 @@ async function source(id) {
 let warmed = ''; function warm(s) { if (warmed === s.id || !s.playing || s.pos < Math.min(10, (s.len || 30) / 3)) return; warmed = s.id; songs.keep([s.id, queue.coming()[0]].map(i => audioPath(track(i))).filter(Boolean).map(p => BASE + p)); }
 
 // ---------- modules
-const toast = createToast($('toast'), {place: () => { const over = !$('full').hidden || !$('over').hidden; return over ? {top: '12px', bottom: 'auto'} : {top: 'auto', bottom: root.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom + 12 + 'px'}; }});
-const queue = createQueue(), sleep = createSleep(), lock = createLockScreen({toggle: () => player.toggle(), step: d => player.step(d), seek: s => player.seek(s)}); queue.loop = !!prefs.loop;
+const toast = createToast($('toast'), {place: () => { const over = !$('full').hidden || !$('over').hidden; return over ? {top: (video.on ? $('video').offsetTop + $('video').offsetHeight : 0) + 12 + 'px', bottom: 'auto'} : {top: 'auto', bottom: root.getBoundingClientRect().bottom - main.getBoundingClientRect().bottom + 12 + 'px'}; }});
+const queue = createQueue(), sleep = createSleep(), lock = createLockScreen({toggle: () => toggle(), step: d => player.step(d), seek: s => player.seek(s)}); queue.loop = !!prefs.loop;
 const tray = createTray($('tray'), {words, touch, track, records: recordsList, holds: (r, id) => !!albums.get(r)?.ids.includes(id)});
 const feel = createFeel({main, touch, words, get: () => ui.g, set: g => { ui.g = g; }, changed() { ui.q = ''; ui.every = false; const q = $('q'); if (q) q.value = ''; if (!prefs.swiped) { prefs.swiped = 1; } prefs.g = ui.g; remember(); drawList(); }});
 const records = createRecords({main, rack: $('rack'), touch, words, all: recordsList, songs: inRecord, row, changed: marks}), finder = createFinder($('over'), {words, row}), peek = createPeek(main);
-let leave = null; // the way out of Telegram's full screen
-const video = createVideo({box: $('video'), dock: $('dock'), words, changed: () => { view.draw(); feel.size(); if (!video.wide) { layer('wide'); leave?.(); leave = null; } }});
+let youtube, leave = null; // the way out of Telegram's full screen
+const video = createVideo({box: $('video'), open: () => { if (view.big !== 'full') openFull(); }, changed: () => { view.draw(); feel.size(); if (!video.wide) { layer('wide'); leave?.(); leave = null; } }});
+$('video').children[1].innerHTML = icon('x'); $('video').children[1].setAttribute('aria-label', t('close'));
 const view = createPlayerView({video: () => video.on, mini: $('player'), full: $('full'), bub: $('bub'), touch, words, state: () => player.state, track, saved: id => mine.has(id), seek: s => jump(s), sleep, canOff: x => tg.here && !!data.bot && !!x.tg && vault.on});
-player = createPlayer({queue, source, ends: sleep.last, skip: id => document.hidden && !audioPath(track(id)) && !track(id)?.local, engines: {audio: createAudio(), youtube: createYouTube(() => $('video').firstElementChild)}, changed(s, what) {
+player = createPlayer({queue, source, ends: sleep.last, skip: id => document.hidden && !audioPath(track(id)) && !track(id)?.local, engines: {audio: createAudio(), youtube: youtube = createYouTube(() => $('video').firstElementChild)}, changed(s, what) {
   if (what === 'time') { view.time(); lock.time(s); warm(s); if (Math.abs(s.pos - (prefs.place?.pos || 0)) > 10) keepPlace(); if (sleep.mode) { player.volume(sleep.volume(s)); } return; } if (what === 'slept') sleep.set(0);
-  const x = track(s.id); video.sync(s, x);
+  const x = track(s.id); video.sync(s);
   if (s.error && s.error !== failed) { const url = s.kind === 'youtube' && titles.web(track(s.id)?.youtube); url ? toast.show(t('onlytube'), {label: t('watch'), run: () => tg.open(url) || window.open(url, '_blank', 'noopener')}) : toast.show(t('broken')); } failed = s.error; keepPlace(); view.draw(); marks(); feel.size(); if (x) lock.draw(s, x, artwork);
 }}); let failed = '';
 const artwork = x => x.cover ? [{src: `${BASE}covers/${x.cover}.jpg`, sizes: '400x400', type: 'image/jpeg'}] : [{src: document.querySelector('link[rel=apple-touch-icon]').href, sizes: '192x192', type: 'image/png'}];
@@ -71,14 +72,19 @@ function keepPlace() { const s = player?.state; if (!s?.id || s.loading || s.err
 addEventListener('pagehide', keepPlace); document.addEventListener('visibilitychange', () => { if (document.hidden) keepPlace(); });
 // A jump works before the first tap on play too.
 function jump(s) { player.state.pos = s; if (player.state.playing || player.state.kind) player.seek(s); else player.open(player.state.id, s); }
+// A folded video comes back before it plays.
+function toggle() { if (!player.state.playing) video.back(); player.toggle(); }
 // Goes to a moment of the song and plays from there, whatever the player was doing.
-function playFrom(id, s) { const p = player.state; if (p.id !== id) return start(id, s); if (!p.kind || p.error) return player.open(id, s); player.seek(s); if (!p.playing && !p.loading) player.toggle(); }
+function playFrom(id, s) { const p = player.state; if (p.id !== id) return start(id, s); if (!p.kind || p.error) return player.open(id, s); video.back(); player.seek(s); if (!p.playing && !p.loading) player.toggle(); }
 const start = (id, at = 0, ids) => { const list = (ids || context()).filter(i => playable(track(i))); player.start(list.includes(id) ? list : [id, ...list], id, at); };
 const context = () => ui.tab === 'feel' ? feelIds() : ui.tab === 'posts' ? posts().flatMap(p => [p.id, p.v === 'discs' && p.pair].filter(Boolean)) : inRecord(records.current);
 
 // ---------- layers: the back button of the phone closes the newest one
 const layers = {}; function layer(name, close) { if (close && !layers[name]) layers[name] = tg.back(close); else if (!close && layers[name]) { layers[name](); delete layers[name]; } }
-const closeFull = () => { view.close(); layer('full'); marks(); }, closeTray = () => { tray.close(); layer('tray'); root.classList.remove('sel'); marks(); }, closeFinder = () => { layer('finder'); return finder.close(); };
+const openFull = () => { toast.hide(); view.full(); layer('full', closeFull); };
+// Folding pauses a video. One that is still loading or shows an ad is taken away, the place in the song is kept.
+function foldVideo() { const s = player.state; if (!video.on) return; if (!prefs.tv) { prefs.tv = 1; remember(); setTimeout(() => toast.show(t('videolater')), 60); } if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); const on = s.playing; video.fold(on); if (on) player.toggle(); }
+const closeFull = () => { foldVideo(); view.close(); layer('full'); marks(); }, closeTray = () => { tray.close(); layer('tray'); root.classList.remove('sel'); marks(); }, closeFinder = () => { layer('finder'); return finder.close(); };
 function pick(ids) { toast.hide(); tray.pick(ids); layer('tray', closeTray); root.classList.add('sel'); marks(); }
 const saving = async (work, done) => { let r; try { r = await work(); } catch (e) { redraw(); toast.show(t(/full/.test(e?.message) ? 'full' : 'nosave')); return; } redraw(); done?.(r); };
 const undo = (text, back) => toast.show(text, back && {label: t('undo'), run: () => saving(back)});
@@ -116,20 +122,20 @@ function elsewhere(x) { const url = ['spotify', 'bandcamp', 'tidal', 'youtube'].
 // ---------- actions
 const back10 = {0: 15, 15: 30, 30: 45, 45: 'track', track: 0};
 touch.actions({
-  tab(k) { toast.hide(); if (tray.open) closeTray(); records.leave(); ui.tab = k; prefs.tab = k; remember(); draw(true); }, async retry() { const wait = load(); drawList(); await wait; draw(); }, mood: g => feel.spin(+g), toggle: () => { touch.tick(); player.toggle(); }, step: d => +d < 0 && player.state.pos > 5 ? jump(0) : player.step(+d),
-  // Closing pauses. A video that is still loading or shows an ad is taken away, the place in the song is kept.
-  hide() { const s = player.state; touch.tick(); if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); video.close(s.playing); if (s.playing) player.toggle(); },
+  tab(k) { toast.hide(); if (tray.open) closeTray(); records.leave(); ui.tab = k; prefs.tab = k; remember(); draw(true); }, async retry() { const wait = load(); drawList(); await wait; draw(); }, mood: g => feel.spin(+g), toggle: () => { touch.tick(); toggle(); }, step: d => +d < 0 && player.state.pos > 5 ? jump(0) : player.step(+d),
   widen() { touch.tick(); toast.hide(); video.widen(); leave = tg.whole(); layer('wide', video.narrow); }, narrow: () => video.narrow(),
+  // The same song in YouTube itself, from the same second. Here it waits.
+  tube() { const s = player.state, id = titles.youtubeId(track(s.id)?.youtube || ''); if (!id) return; touch.tick(); if (s.playing) player.toggle(); const url = `https://youtu.be/${id}?t=${Math.floor(s.pos)}`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
   unlock() { const url = `https://t.me/${data.bot}?start=access`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
-  hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return player.toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
-  play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return player.toggle(); start(id, secs(b.dataset.from)); },
+  hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
+  play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return toggle(); start(id, secs(b.dataset.from)); },
   heart(id) { touch.tick(); if (mine.has(id)) return saving(() => unsave(id), back => undo(t('gone'), back)); saving(() => mine.keep({tags: [], ...track(id)}), () => toast.show(t('kept'), {label: t('onrec'), mark: 'saved', run: () => pick([id])})); },
   lift: id => pick([id]), unpick: closeTray, select: () => pick([]), fresh: () => tray.fresh(),
   put(rec) { const ids = tray.ids; if (ids.length && ids.every(i => albums.get(rec).ids.includes(i))) { const list = [...ids]; closeTray(); return saving(async () => { const b = []; for (const i of list) b.push(await albums.take(rec, i)); return async () => { for (const f of b) await f(); }; }, back => undo(t('gone'), back)); } file(rec); },
   record: id => records.go(id), newrec: () => records.fresh(), editrec: () => records.edit(), calmdown: () => records.calm(), delrec() { const id = records.current, name = albums.get(id).name; saving(() => albums.remove(id), back => { records.go(''); undo(`${t('deleted')}: ${name}`, back); }); },
   fill() { const id = records.current, a = albums.get(id), g = angle(track(a.ids.at(-1)) || track(player.state.id) || {g: ui.g}), free = () => [...all(), ...mine.all().filter(x => !data.tracks.some(y => y.id === x.id))].filter(x => !a.ids.includes(x.id)); finder.show({title: a.name, ids: [], note: t('tryit'), rec: id, find: q => q.trim() ? find(q, free()).slice(0, 60) : around(free(), g).slice(0, 8)}); layer('finder', closeFinder); },
   found() { const s = closeFinder(); if (s.ids?.length) saving(() => putOn(s.rec, s.ids), back => undo(putText(s.ids, s.rec), back)); },
-  full() { toast.hide(); view.full(); layer('full', closeFull); }, close() { if (view.big === 'lock') return view.full(); closeFull(); }, loop() { prefs.loop = !prefs.loop; remember(); player.loop(prefs.loop); player.state.loop = prefs.loop; view.marks(); }, sleep() { sleep.set(back10[sleep.mode] ?? 15); if (!sleep.mode) player.volume(1); view.marks(); },
+  full() { video.back(); if (view.big !== 'full') openFull(); }, close() { if (view.big === 'lock') return view.full(); closeFull(); }, loop() { prefs.loop = !prefs.loop; remember(); player.loop(prefs.loop); player.state.loop = prefs.loop; view.marks(); }, sleep() { sleep.set(back10[sleep.mode] ?? 15); if (!sleep.mode) player.volume(1); view.marks(); },
   flip() { ui.g = near((angle(track(player.state.id)) + 180) % 360).g; touch.tick(); ui.every = false; const ids = feelPlay().map(x => x.id).filter(i => i !== player.state.id); if (ids[0]) start(ids[0], 0, ids); if (ui.tab === 'feel') { feel.face(); drawList(); } },
   lock() { view.lock(offline()); }, tochat() { const id = player.state.id; if (player.state.playing) player.toggle(); tg.open(`https://t.me/${data.bot}?start=play_${id}`); },
 });
@@ -138,9 +144,9 @@ const offline = () => { const x = track(player.state.id); return [x, ...around(a
 createRows({touch, words, off: () => finder.open || ui.tab === 'none', picked: () => tray.ids, pile: tray.pile, drop: file, fresh: () => tray.fresh(), left: () => ui.tab === 'saved' ? 'takeout' : 'next', lift: id => pick([id]),
   save: id => mine.has(id) ? pick([id]) : saving(() => mine.keep({tags: [], ...track(id)}), () => toast.show(t('kept'), {label: t('onrec'), mark: 'saved', run: () => pick([id])})),
   leave(id) { if (ui.tab !== 'saved') { if (player.state.id) { player.next(id); toast.show(t('plays'), {label: t('undo'), run: () => player.drop(id)}); } else start(id); return; } const rec = records.current; saving(() => rec ? albums.take(rec, id) : unsave(id), back => undo(t('gone'), back)); }});
-createHands({touch, track, act: {edit: () => null, playing: id => player.state.id === id && player.state.playing, play: (id, b) => player.state.id === id ? player.toggle() : start(id, secs(b.dataset.from)), playAt: playFrom,
+createHands({touch, track, act: {edit: () => null, playing: id => player.state.id === id && player.state.playing, play: (id, b) => player.state.id === id ? toggle() : start(id, secs(b.dataset.from)), playAt: playFrom,
   hour(b, g) { const x = around(all(), g)[0]; if (!x) return; b.dataset.i = x.id; const p = b.closest('.post'), s = p.querySelector('.say'); if (s) s.textContent = t(near(g).id); p.querySelector('.row').outerHTML = row(x); marks(); }}});
-touch.pull(x => x.closest('#full') && !x.closest('#jog,.scrub') ? $('full') : x.closest('#tray header') && !x.closest('.pile') ? $('tray') : null, el => el.id === 'tray' ? closeTray() : view.big === 'lock' ? view.full() : closeFull());
+touch.pull(x => x.closest('#full') && !x.closest('#jog,.scrub') ? $('full') : x.closest('#tray header') && !x.closest('.pile') ? $('tray') : null, el => el.id === 'tray' ? closeTray() : view.big === 'lock' ? view.full() : closeFull(), el => el.id === 'full' && video.on ? [$('video')] : []);
 touch.on('submit', e => { e.preventDefault(); const name = new FormData(e.target).get('name').trim(), kind = e.target.dataset.form; if (kind === 'rename') { const id = records.current; return saving(() => name ? albums.rename(id, name) : null, () => records.calm()); } if (!name) return kind === 'record' ? tray.pick([]) : records.calm(); saving(() => albums.create(name), id => kind === 'create' ? records.go(id) : (tray.pick([]), tray.ids.length && file(id))); });
 touch.on('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; drawList(); main.scrollTop = Math.max(main.scrollTop, 1); feel.tuck(); } }); touch.on('focusin', e => { if (e.target.id === 'q') feel.tuck(); }); touch.on('keydown', e => { if (e.key === 'Escape') { if (video.wide) video.narrow(); else if (tray.open) closeTray(); else if (finder.open) closeFinder(); else if (view.big) closeFull(); } if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
 addEventListener('resize', () => { feel.size(); if (ui.tab === 'posts') grooves(main); }); document.fonts?.ready.then(() => feel.size());
@@ -162,7 +168,7 @@ let stale = false; async function renew() {
 tg.ready(); createInstall().start(BASE); const link = (tg.start || new URLSearchParams(location.search).get('startapp') || '').match(/^[pbx]-?\d+$/)?.[0]; if (!link && ['feel', 'posts', 'saved'].includes(prefs.tab)) ui.tab = prefs.tab; draw(true);
 try { take(localStorage.list); } catch {} const known = shown && (!link || (link[0] === 'x' ? track('p' + link.slice(1)) : track(link))); 
 const gift = new URLSearchParams(location.search).get('pass'); if (gift) history.replaceState(history.state, '', location.pathname + location.hash); // the pass does not stay in the address
-const [, problems] = await Promise.all([known || load(), mine.load(), albums.load().catch(() => {}), vault.load(gift).catch(() => {})]); await vault.match(data.pass); if (problems.length) toast.show(t('nosave')); const at = prefs.place, p = link && (link[0] === 'x' ? track(track('p' + link.slice(1))?.pair) : track(link)); if (p?.post) ui.tab = 'posts'; draw(true);
+const [, problems] = await Promise.all([known || load(), mine.load(), albums.load().catch(() => {}), vault.load(gift).catch(() => {})]); await vault.match(data.pass); if (problems.length) toast.show(t('nosave')); if (!vault.on && data.tracks.some(x => titles.youtubeId(x.youtube || ''))) setTimeout(youtube.warm, 2500); const at = prefs.place, p = link && (link[0] === 'x' ? track(track('p' + link.slice(1))?.pair) : track(link)); if (p?.post) ui.tab = 'posts'; draw(true);
 if (p) { if (p.post) main.querySelector(`[data-post="${CSS.escape(p.id)}"]`)?.scrollIntoView({block: 'start'}); if (playable(p)) start(p.id, ['groove', 'disc', 'digits'].includes(p.v) ? secs(p.at) : 0); }
 else if (at && playable(track(at.id))) { try { queue.restore(at.queue); player.prepare(at.id, at.pos, at.len); } catch {} }
 const fresh = createFresh(renew); tg.awake(fresh.look); if (known) fresh.look(); document.documentElement.dataset.ready = '1';
