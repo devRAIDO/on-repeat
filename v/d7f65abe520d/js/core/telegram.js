@@ -7,9 +7,12 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     inside, here, start: tg?.initDataUnsafe?.start_param || '', lang: tg?.initDataUnsafe?.user?.language_code || globalThis.navigator?.language || 'en',
     cloud: inside && tg.isVersionAtLeast?.('6.9') ? tg.CloudStorage : null,
     ready() { try { tg?.ready(); tg?.expand(); tg?.disableVerticalSwipes?.(); tg?.setHeaderColor?.(dark); tg?.setBackgroundColor?.(dark); tg?.setBottomBarColor?.(dark); } catch {} },
+    frames: !(here && /^android/.test(tg.platform)), // Telegram for Android cannot open a video of a page on the whole screen
     awake(f) { try { tg?.onEvent?.('activated', f); } catch {} }, // the app is on the screen again
     tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
+    // The whole phone screen, where Telegram can do it. Returns the way back, and does nothing if it was so already.
+    whole() { try { if (!here || !tg.isVersionAtLeast?.('8.0') || tg.isFullscreen || !tg.requestFullscreen) return () => {}; tg.requestFullscreen(); return () => { try { tg.exitFullscreen(); } catch {} }; } catch { return () => {}; } },
     // Studio only: gives the post to the bot and closes. Works when opened with the keyboard button of the bot.
     canSend: here && !inside && typeof tg?.sendData === 'function', send(data) { tg.sendData(data); }, close() { if (!here) return false; tg.close(); return true; },
     // The system back button closes the newest open thing. Returns a function that forgets it.
