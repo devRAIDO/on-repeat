@@ -94,3 +94,5 @@ textarea.say{resize:none;background:none;border:0;border-radius:0;padding:0;over
 .offer ul{list-style:none;margin:0 auto;padding:0;text-align:left}.offer li{display:flex;align-items:center;gap:12px;padding:6px 0}.offer .two{display:flex;flex-wrap:wrap;gap:8px}.offer .two .btn{flex:1 1 auto;padding:0 14px}
 @media(max-height:600px){.offer{gap:8px;padding-top:12px}.offer .plate{width:min(34%,20vh,110px)}.offer li{padding:2px 0}}@media(max-height:460px){.offer .plate{display:none}}
 .price{white-space:nowrap}.price svg.g{display:inline-block;width:1.05em;height:1.05em;margin:0 0 0 .2em;vertical-align:-.14em;fill:currentColor}
+/* a tablet, the whole screen: Telegram's own buttons lie over the top */
+.roomy body{padding-top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px))}.roomy #app{padding-bottom:max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px))}

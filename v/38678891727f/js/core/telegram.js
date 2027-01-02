@@ -12,6 +12,8 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
     // The whole phone screen, where Telegram can do it. Returns the way back, and does nothing if it was so already.
     whole() { try { if (!here || !tg.isVersionAtLeast?.('8.0') || tg.isFullscreen || !tg.requestFullscreen) return () => {}; tg.requestFullscreen(); return () => { try { tg.exitFullscreen(); } catch {} }; } catch { return () => {}; } },
+    // A tablet shows the app as a small window. There it asks for the whole screen, and `changed` tells when to leave room for Telegram's own buttons.
+    roomy(changed, screen = globalThis.screen) { try { if (!here || !/^(ios|android)/.test(tg.platform) || Math.min(screen.width, screen.height) < 700 || !tg.isVersionAtLeast?.('8.0') || !tg.requestFullscreen) return; tg.onEvent?.('fullscreenChanged', () => changed(!!tg.isFullscreen)); tg.isFullscreen ? changed(true) : tg.requestFullscreen(); } catch {} },
     // Studio only: gives the post to the bot and closes. Works when opened with the keyboard button of the bot.
     canSend: here && !inside && typeof tg?.sendData === 'function', send(data) { tg.sendData(data); }, close() { if (!here) return false; tg.close(); return true; },
     // The system back button closes the newest open thing. Returns a function that forgets it.
