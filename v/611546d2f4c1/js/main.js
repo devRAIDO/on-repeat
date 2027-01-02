@@ -83,7 +83,7 @@ const context = () => ui.tab === 'feel' ? feelIds() : ui.tab === 'posts' ? posts
 // ---------- layers: the back button of the phone closes the newest one
 const layers = {}; function layer(name, close) { if (close && !layers[name]) layers[name] = tg.back(close); else if (!close && layers[name]) { layers[name](); delete layers[name]; } }
 // The subscription is offered to those who do not have it, and only while the bot sells it. The hint comes once a day, when a video had to stop.
-const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/[\w+/-]+$/.test(data.sub), go = url => tg.open(url) || window.open(url, '_blank', 'noopener');
+const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/\$[\w-]+$/.test(data.sub), go = url => tg.open(url) || window.open(url, '_blank', 'noopener');
 const openOffer = () => { toast.hide(); view.offer(data.price); layer('full', closeFull); };
 const openFull = () => { toast.hide(); view.full(); layer('full', closeFull); };
 // Folding pauses a video. One that is still loading or shows an ad is taken away, the place in the song is kept.
@@ -132,7 +132,7 @@ touch.actions({
   picture() { if (video.wide) return; touch.tick(); toggle(); },
   // The same song in YouTube itself, from the same second. Here it waits.
   tube() { const s = player.state, id = titles.youtubeId(track(s.id)?.youtube || ''); if (!id) return; touch.tick(); if (s.playing) player.toggle(); const url = `https://youtu.be/${id}?t=${Math.floor(s.pos)}`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
-  unlock() { touch.tick(); offers() ? openOffer() : go(`https://t.me/${data.bot}?start=access`); }, join() { touch.tick(); go(data.sub); }, member() { go(`https://t.me/${data.bot}?start=access`); },
+  unlock() { touch.tick(); offers() ? openOffer() : go(`https://t.me/${data.bot}?start=access`); }, join() { touch.tick(); tg.pay(data.sub, s => { if (s === 'paid') { closeFull(); toast.show(t('adPaid'), {label: t('watch'), mark: 'play', run: () => go(`https://t.me/${data.bot}?start=access`)}); } else if (s === 'failed') toast.show(t('adFail')); }) || go(data.sub); }, member() { go(`https://t.me/${data.bot}?start=access`); },
   hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
   play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return toggle(); start(id, secs(b.dataset.from)); },
   heart(id) { touch.tick(); if (mine.has(id)) return saving(() => unsave(id), back => undo(t('gone'), back)); saving(() => mine.keep({tags: [], ...track(id)}), () => toast.show(t('kept'), {label: t('onrec'), mark: 'saved', run: () => pick([id])})); },
@@ -143,7 +143,7 @@ touch.actions({
   found() { const s = closeFinder(); if (s.ids?.length) saving(() => putOn(s.rec, s.ids), back => undo(putText(s.ids, s.rec), back)); },
   full() { video.back(); if (view.big !== 'full') openFull(); }, close() { if (view.big === 'lock') return view.full(); closeFull(); }, loop() { prefs.loop = !prefs.loop; remember(); player.loop(prefs.loop); player.state.loop = prefs.loop; view.marks(); }, sleep() { sleep.set(back10[sleep.mode] ?? 15); if (!sleep.mode) player.volume(1); view.marks(); },
   flip() { ui.g = near((angle(track(player.state.id)) + 180) % 360).g; touch.tick(); ui.every = false; const ids = feelPlay().map(x => x.id).filter(i => i !== player.state.id); if (ids[0]) start(ids[0], 0, ids); if (ui.tab === 'feel') { feel.face(); drawList(); } },
-  lock() { view.lock(offline()); }, tochat() { const id = player.state.id; if (player.state.playing) player.toggle(); tg.open(`https://t.me/${data.bot}?start=play_${id}`); },
+  lock() { view.lock(offline()); }, tochat() { const id = player.state.id; if (player.state.playing) player.toggle(); go(`https://t.me/${data.bot}?start=play_${id}`); },
 });
 // The same songs the bot will send: real files, the closest to the mood of this one.
 const offline = () => { const x = track(player.state.id); return [x, ...around(all().filter(y => y.tg && y.id !== x.id), angle(x))].slice(0, 10); };
@@ -172,10 +172,10 @@ let stale = false; async function renew() {
   if (news && (ui.tab !== 'posts' || y > 60)) toast.show(t('fresh'), {label: t('show'), mark: 'posts', run: () => { ui.tab = 'posts'; draw(true); }}); news = false;
 } let news = false;
 tg.ready(); tg.roomy(on => { document.documentElement.classList.toggle('roomy', on); feel.size(); }); createInstall().start(BASE); const link = (tg.start || new URLSearchParams(location.search).get('startapp') || '').match(/^[pbx]-?\d+$/)?.[0]; if (!link && ['feel', 'posts', 'saved'].includes(prefs.tab)) ui.tab = prefs.tab; draw(true);
-try { take(localStorage.list); } catch {} const known = shown && (!link || (link[0] === 'x' ? track('p' + link.slice(1)) : track(link))); 
+try { take(localStorage.list); } catch {} const full = (tg.start || new URLSearchParams(location.search).get('startapp')) === 'full', known = shown && !full && (!link || (link[0] === 'x' ? track('p' + link.slice(1)) : track(link))); 
 const gift = new URLSearchParams(location.search).get('pass'); if (gift) history.replaceState(history.state, '', location.pathname + location.hash); // the pass does not stay in the address
 const [, problems] = await Promise.all([known || load(), mine.load(), albums.load().catch(() => {}), vault.load(gift).catch(() => {})]); await vault.match(data.pass); if (problems.length) toast.show(t('nosave')); if (!vault.on && data.tracks.some(x => titles.youtubeId(x.youtube || ''))) setTimeout(youtube.warm, 2500); const at = prefs.place, p = link && (link[0] === 'x' ? track(track('p' + link.slice(1))?.pair) : track(link)); if (p?.post) ui.tab = 'posts'; draw(true);
 if (p) { if (p.post) main.querySelector(`[data-post="${CSS.escape(p.id)}"]`)?.scrollIntoView({block: 'start'}); if (playable(p)) start(p.id, ['groove', 'disc', 'digits'].includes(p.v) ? secs(p.at) : 0); }
 else if (at && playable(track(at.id))) { try { queue.restore(at.queue); player.prepare(at.id, at.pos, at.len); } catch {} }
-if (tg.start === 'full' && offers()) openOffer(); // came from the post about the subscription
+if (full) offers() ? openOffer() : vault.late ? toast.show(t('renew'), {label: t('watch'), mark: 'play', run: () => go(`https://t.me/${data.bot}?start=access`)}) : vault.on && toast.show(t('adOn')); // came for the subscription: always an answer, and only from the newest list
 const fresh = createFresh(renew); tg.awake(fresh.look); if (known) fresh.look(); document.documentElement.dataset.ready = '1';

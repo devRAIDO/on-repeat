@@ -10,6 +10,8 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     awake(f) { try { tg?.onEvent?.('activated', f); } catch {} }, // the app is on the screen again
     tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
+    // Telegram's own payment window over the app. `done` gets: paid, cancelled, failed, pending.
+    pay(url, done) { if (!here || !tg.openInvoice || !tg.isVersionAtLeast?.('6.1')) return false; try { tg.openInvoice(url, done); return true; } catch { return false; } },
     // The whole phone screen, where Telegram can do it. Returns the way back, and does nothing if it was so already.
     whole() { try { if (!here || !tg.isVersionAtLeast?.('8.0') || tg.isFullscreen || !tg.requestFullscreen) return () => {}; tg.requestFullscreen(); return () => { try { tg.exitFullscreen(); } catch {} }; } catch { return () => {}; } },
     // A tablet shows the app as a small window. There it asks for the whole screen, and `changed` tells when to leave room for Telegram's own buttons.
