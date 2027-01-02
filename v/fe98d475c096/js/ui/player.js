@@ -1,6 +1,6 @@
 // The small player under the thumb and the big one with the record. One clock moves everything and sleeps when nothing moves.
 import {angle, clamp, gap, near, soft, tint} from '../core/mood.js';
-import {ang, calm, clock, esc, groove, icon, seed} from '../core/draw.js';
+import {ang, calm, clock, esc, groove, icon, price, seed} from '../core/draw.js';
 const arm = f => { const d = Math.hypot(46, 41), r = 45 - f * 24; return -Math.acos((58 ** 2 + d * d - r * r) / (2 * 58 * d)) * 180 / Math.PI; };
 export function createPlayerView({mini, full, bub, touch, words, state, track, saved, seek, sleep, canOff, video}) {
   let sc = null, run = 0, rest = 0, eye = 0, lift = 0, at = null, shown = '', stamp = 0, id = null, big = ''; const {t} = words, e = k => esc(t(k)), len = () => state().len || track(state().id)?.len || 0;
@@ -35,6 +35,8 @@ export function createPlayerView({mini, full, bub, touch, words, state, track, s
     // Only a new song rebuilds the player. Pause and play change one icon.
     draw() { stamp = performance.now(); const s = state(), x = track(s.id), key = x ? x.id + s.kind + video() : null; if (key !== id) { id = key; shown = ''; mini.hidden = !x; if (x) { document.documentElement.style.setProperty('--hot', soft(tint(angle(x)))); mini.innerHTML = `${scrub}<div class="r"><button class="main" type="button" data-a="full"><b>${esc(x.title)}</b><span>${esc(x.artist)}</span></button><span class="num sec"></span>${heart(x)}${toggle('')}${btn('step', 'next', 'skip').replace('data-a', 'data-i="1" data-a')}</div>`; if (!full.hidden && big === 'full') open('full', bigHtml(x)); } } marks(); wake(true); },
     full() { const x = track(state().id); if (x) open('full', bigHtml(x)); }, close() { full.hidden = true; full.innerHTML = ''; big = ''; wake(true); },
+    // What the subscription gives, its price, and the way to go on for free.
+    offer(cost) { open('offer', `<div class="plate"><i class="disc spin"></i></div><h2>${e('adTitle')}</h2><ul>${[['play', 'ad1'], ['moon', 'ad2'], ['file', 'ad3']].map(([i, k]) => `<li>${icon(i)}${e(k)}</li>`).join('')}</ul><button class="btn go wide" type="button" data-a="join"><span>${price(t('adJoin'), cost)}</span></button><p class="dim small">${e('adFree')}</p><div class="two"><button class="btn" type="button" data-a="member">${e('adIn')}</button><button class="btn" type="button" data-a="close">${e('adLater')}</button></div>`); },
     lock(list) { const x = track(state().id); open('lock', `<div class="plate"><i class="disc"></i></div><h2>${e('offTitle')}</h2><p class="dim">${e('offText')}</p><p>${esc(t(near(angle(x)).id))}, ${words.count(list.length)}</p><button class="btn go wide" type="button" data-a="tochat">${e('open')}</button><p class="dim small">${e('offStep')}</p><button class="btn wide" type="button" data-a="close">${e('back')}</button>`); },
   };
 }

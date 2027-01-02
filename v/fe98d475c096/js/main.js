@@ -7,7 +7,7 @@ import {createFolderMemory} from './core/folder.js';
 import {createFresh, createSource, outdated} from './core/fresh.js';
 import * as titles from './core/titles.js';
 import {angle, around, gap, near} from './core/mood.js';
-import {esc, grooves, icon, row as drawRow, secs} from './core/draw.js';
+import {esc, grooves, icon, price, row as drawRow, secs} from './core/draw.js';
 import {createCloud} from './data/cloud.js';
 import {createFiles} from './data/files.js';
 import {createSongs} from './data/songs.js';
@@ -43,8 +43,9 @@ const all = () => { const seen = new Set(); return [...data.tracks].reverse().fi
 const find = (q, list) => { const w = norm(q).split(/\s+/).filter(Boolean); return list.filter(x => { const s = norm([x.artist, x.title, (x.tags || []).join(' '), x.year || '', t(near(angle(x)).id), near(angle(x)).id].join(' ')); return w.every(k => s.includes(k)); }); };
 const keptIds = () => mine.all().slice().sort((a, b) => b.o - a.o).map(x => x.id).filter(track), recordsList = () => albums.all().reverse().map(a => ({id: a.id, name: a.name, g: Math.floor(a.date / 1000) * 137 % 360})), inRecord = id => id ? (albums.get(id)?.ids || []).filter(track) : keptIds();
 const row = id => { const x = typeof id === 'string' ? track(id) : id; return drawRow(x, {saved: mine.has(x.id), on: player?.state.id === x.id, ck: tray.ids?.includes(x.id), words}); };
+let asked = 0; // a song that came too late must not take the address from the one that plays
 async function source(id) {
-  const x = track(id); if (!x) return null; const own = b => { URL.revokeObjectURL(blobUrl); return {kind: 'audio', url: blobUrl = URL.createObjectURL(b)}; };
+  const call = ++asked, x = track(id); if (!x) return null; const own = b => { if (call !== asked) return null; URL.revokeObjectURL(blobUrl); return {kind: 'audio', url: blobUrl = URL.createObjectURL(b)}; };
   if (audioPath(x)) try { return own(await vault.open(await songs.get(BASE + audioPath(x)), x)); } catch { if (!titles.youtubeId(x.youtube)) throw Error('no song'); }
   if (x.local) { const b = x.place ? await folders.file(x.place) : await files.blob(id); return b ? own(b) : null; }
   const y = titles.youtubeId(x.youtube); return y ? {kind: 'youtube', url: y} : null;
@@ -81,9 +82,12 @@ const context = () => ui.tab === 'feel' ? feelIds() : ui.tab === 'posts' ? posts
 
 // ---------- layers: the back button of the phone closes the newest one
 const layers = {}; function layer(name, close) { if (close && !layers[name]) layers[name] = tg.back(close); else if (!close && layers[name]) { layers[name](); delete layers[name]; } }
+// The subscription is offered to those who do not have it, and only while the bot sells it. The hint comes once a day, when a video had to stop.
+const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/[\w+/-]+$/.test(data.sub), go = url => tg.open(url) || window.open(url, '_blank', 'noopener');
+const openOffer = () => { toast.hide(); view.offer(data.price); layer('full', closeFull); };
 const openFull = () => { toast.hide(); view.full(); layer('full', closeFull); };
 // Folding pauses a video. One that is still loading or shows an ad is taken away, the place in the song is kept.
-function foldVideo() { const s = player.state; if (!video.on) return; if (!prefs.tv) { prefs.tv = 1; remember(); setTimeout(() => toast.show(t('videolater')), 60); } if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); const on = s.playing; video.fold(on); if (on) player.toggle(); }
+function foldVideo() { const s = player.state; if (!video.on) return; const day = new Date().toDateString(); if (offers() ? prefs.tv !== day : !prefs.tv) { prefs.tv = day; remember(); setTimeout(() => toast.show(t('videolater'), offers() ? {label: t('ad'), mark: 'play', run: openOffer} : {}), 60); } if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); const on = s.playing; video.fold(on); if (on) player.toggle(); }
 const closeFull = () => { foldVideo(); view.close(); layer('full'); marks(); }, closeTray = () => { tray.close(); layer('tray'); root.classList.remove('sel'); marks(); }, closeFinder = () => { layer('finder'); return finder.close(); };
 function pick(ids) { toast.hide(); tray.pick(ids); layer('tray', closeTray); root.classList.add('sel'); marks(); }
 const saving = async (work, done) => { let r; try { r = await work(); } catch (e) { redraw(); toast.show(t(/full/.test(e?.message) ? 'full' : 'nosave')); return; } redraw(); done?.(r); };
@@ -98,11 +102,11 @@ function file(rec, h) { const ids = [...tray.ids]; if (!ids.length) { h?.remove(
 // A mood holds only its own songs: the rest waits behind a button. A song without a mood is never put into one.
 const feelList = () => { const l = around(all(), ui.g), own = l.filter(x => !x.nomood && near(angle(x)) === near(ui.g)); return [own.slice(0, 60), ui.every ? l.filter(x => !own.includes(x)) : [], l.length > own.length]; }, feelPlay = () => { const l = feelList().slice(0, 2).flat(); return l.length ? l : around(all(), ui.g); }, feelIds = () => (ui.q.trim() ? find(ui.q, all()) : feelPlay()).map(x => x.id);
 function drawList() {
-  const box = $('list'); if (!box) return; const none = (k, more = '') => `<p class="none">${esc(t(k))}</p>${more}`;
+  const box = $('list'), ad = offers() ? `<button class="ad" type="button" data-a="unlock"><b>${esc(t('ad'))}</b><span>${price(t('adPrice'), data.price)}</span></button>` : ''; if (!box) return; const none = (k, more = '') => `<p class="none">${esc(t(k))}</p>${more}`;
   if (ui.status !== 'ok' && !all().length) box.innerHTML = ui.status === 'loading' ? none('wait') : none('failed', `<button class="btn wide" type="button" data-a="retry">${esc(t('retry'))}</button>`);
   else if (ui.q.trim()) box.innerHTML = find(ui.q, all()).map(row).join('') || none('none');
-  else { const [a, b, rest] = feelList(); box.innerHTML = !a.length && !rest ? none('notracks') : (prefs.swiped ? '' : `<p class="note hint">${esc(t('hint'))}</p>`) + (a.map(row).join('') || none('nomood')) + (b.length ? `<p class="note">${esc(t('all'))}</p>` + b.map(row).join('') : rest ? `<button class="btn wide" type="button" data-a="every">${esc(t('every'))}</button>` : ''); }
-  if (!vault.on && data.bot && (data.join || vault.late)) box.innerHTML += `<button class="btn wide" type="button" data-a="unlock">${esc(t(vault.late ? 'renew' : 'unlock'))}</button>`; marks();
+  else { const [a, b, rest] = feelList(); box.innerHTML = !a.length && !rest ? none('notracks') : (prefs.swiped ? '' : `<p class="note hint">${esc(t('hint'))}</p>`) + (a.map(row).join('') || none('nomood')) + ad + (b.length ? `<p class="note">${esc(t('all'))}</p>` + b.map(row).join('') : rest ? `<button class="btn wide" type="button" data-a="every">${esc(t('every'))}</button>` : ''); }
+  if (vault.late && data.bot) box.innerHTML += `<button class="btn wide" type="button" data-a="unlock">${esc(t('renew'))}</button>`; marks();
 }
 function marks() {
   const s = player.state, x = track(s.id), ids = tray.ids; feel.hub(s.playing && !!x && near(angle(x)) === near(ui.g)); document.querySelectorAll('.heart').forEach(b => b.setAttribute('aria-pressed', mine.has(b.dataset.i)));
@@ -128,7 +132,7 @@ touch.actions({
   picture() { if (video.wide) return; touch.tick(); toggle(); },
   // The same song in YouTube itself, from the same second. Here it waits.
   tube() { const s = player.state, id = titles.youtubeId(track(s.id)?.youtube || ''); if (!id) return; touch.tick(); if (s.playing) player.toggle(); const url = `https://youtu.be/${id}?t=${Math.floor(s.pos)}`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
-  unlock() { const url = `https://t.me/${data.bot}?start=access`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
+  unlock() { touch.tick(); offers() ? openOffer() : go(`https://t.me/${data.bot}?start=access`); }, join() { touch.tick(); go(data.sub); }, member() { go(`https://t.me/${data.bot}?start=access`); },
   hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
   play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return toggle(); start(id, secs(b.dataset.from)); },
   heart(id) { touch.tick(); if (mine.has(id)) return saving(() => unsave(id), back => undo(t('gone'), back)); saving(() => mine.keep({tags: [], ...track(id)}), () => toast.show(t('kept'), {label: t('onrec'), mark: 'saved', run: () => pick([id])})); },
@@ -173,4 +177,5 @@ const gift = new URLSearchParams(location.search).get('pass'); if (gift) history
 const [, problems] = await Promise.all([known || load(), mine.load(), albums.load().catch(() => {}), vault.load(gift).catch(() => {})]); await vault.match(data.pass); if (problems.length) toast.show(t('nosave')); if (!vault.on && data.tracks.some(x => titles.youtubeId(x.youtube || ''))) setTimeout(youtube.warm, 2500); const at = prefs.place, p = link && (link[0] === 'x' ? track(track('p' + link.slice(1))?.pair) : track(link)); if (p?.post) ui.tab = 'posts'; draw(true);
 if (p) { if (p.post) main.querySelector(`[data-post="${CSS.escape(p.id)}"]`)?.scrollIntoView({block: 'start'}); if (playable(p)) start(p.id, ['groove', 'disc', 'digits'].includes(p.v) ? secs(p.at) : 0); }
 else if (at && playable(track(at.id))) { try { queue.restore(at.queue); player.prepare(at.id, at.pos, at.len); } catch {} }
+if (tg.start === 'full' && offers()) openOffer(); // came from the post about the subscription
 const fresh = createFresh(renew); tg.awake(fresh.look); if (known) fresh.look(); document.documentElement.dataset.ready = '1';
