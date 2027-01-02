@@ -83,7 +83,9 @@ const context = () => ui.tab === 'feel' ? feelIds() : ui.tab === 'posts' ? posts
 // ---------- layers: the back button of the phone closes the newest one
 const layers = {}; function layer(name, close) { if (close && !layers[name]) layers[name] = tg.back(close); else if (!close && layers[name]) { layers[name](); delete layers[name]; } }
 // The subscription is offered to those who do not have it, and only while the bot sells it. The hint comes once a day, when a video had to stop.
-const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/[\w+/-]+$/.test(data.sub), go = url => tg.away(url) || window.open(url, '_blank', 'noopener');
+const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/[\w+/-]+$/.test(data.sub), go = url => tg.ask(url) || window.open(url, '_blank', 'noopener');
+// Telegram knows who joined, the app does not. So the access comes from the bot, and a return from the payment window reminds of it.
+let asked4 = false; const access = () => { asked4 = false; go(`https://t.me/${data.bot}?start=access`); };
 const openOffer = () => { toast.hide(); view.offer(data.price); layer('full', closeFull); };
 const openFull = () => { toast.hide(); view.full(); layer('full', closeFull); };
 // Folding pauses a video. One that is still loading or shows an ad is taken away, the place in the song is kept.
@@ -132,7 +134,7 @@ touch.actions({
   picture() { if (video.wide) return; touch.tick(); toggle(); },
   // The same song in YouTube itself, from the same second. Here it waits.
   tube() { const s = player.state, id = titles.youtubeId(track(s.id)?.youtube || ''); if (!id) return; touch.tick(); if (s.playing) player.toggle(); const url = `https://youtu.be/${id}?t=${Math.floor(s.pos)}`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
-  unlock() { touch.tick(); offers() ? openOffer() : go(`https://t.me/${data.bot}?start=access`); }, join() { touch.tick(); go(data.sub); }, member() { go(`https://t.me/${data.bot}?start=access`); },
+  unlock() { touch.tick(); offers() ? openOffer() : go(`https://t.me/${data.bot}?start=access`); }, join() { touch.tick(); go(data.sub); asked4 = true; toast.show(t('adNext'), {label: t('adGet'), mark: 'play', run: access}); }, member: () => access(),
   hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
   play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return toggle(); start(id, secs(b.dataset.from)); },
   heart(id) { touch.tick(); if (mine.has(id)) return saving(() => unsave(id), back => undo(t('gone'), back)); saving(() => mine.keep({tags: [], ...track(id)}), () => toast.show(t('kept'), {label: t('onrec'), mark: 'saved', run: () => pick([id])})); },
@@ -178,4 +180,4 @@ const [, problems] = await Promise.all([known || load(), mine.load(), albums.loa
 if (p) { if (p.post) main.querySelector(`[data-post="${CSS.escape(p.id)}"]`)?.scrollIntoView({block: 'start'}); if (playable(p)) start(p.id, ['groove', 'disc', 'digits'].includes(p.v) ? secs(p.at) : 0); }
 else if (at && playable(track(at.id))) { try { queue.restore(at.queue); player.prepare(at.id, at.pos, at.len); } catch {} }
 if (full) offers() ? openOffer() : vault.late ? toast.show(t('renew'), {label: t('watch'), mark: 'play', run: () => go(`https://t.me/${data.bot}?start=access`)}) : vault.on && toast.show(t('adOn')); // came for the subscription: always an answer, and only from the newest list
-const fresh = createFresh(renew); tg.awake(fresh.look); if (known) fresh.look(); document.documentElement.dataset.ready = '1';
+const fresh = createFresh(renew); tg.awake(() => { fresh.look(); if (asked4 && !vault.on) toast.show(t('adNext'), {label: t('adGet'), mark: 'play', run: access}); }); if (known) fresh.look(); document.documentElement.dataset.ready = '1';

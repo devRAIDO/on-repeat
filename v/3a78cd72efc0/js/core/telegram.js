@@ -10,8 +10,8 @@ export function createTelegram(tg = globalThis.Telegram?.WebApp) {
     awake(f) { try { tg?.onEvent?.('activated', f); } catch {} }, // the app is on the screen again
     tick() { try { here ? tg.HapticFeedback?.selectionChanged() : globalThis.navigator?.userActivation?.hasBeenActive && navigator.vibrate?.(8); } catch {} },
     open(url) { if (!here) return false; /^https:\/\/t\.me\//.test(url) ? tg.openTelegramLink(url) : tg.openLink(url); return true; },
-    // A chat or a payment opens behind the app, and Telegram no longer closes the app by itself. So it steps aside, or nothing seems to happen.
-    away(url) { if (!this.open(url)) return false; setTimeout(() => { try { tg.close(); } catch {} }, 350); return true; },
+    // Telegram's own window, for joining the channel. The app stays open, or the window would go away with it. On a tablet the whole screen could hide it.
+    ask(url) { try { if (here && tg.isFullscreen) tg.exitFullscreen?.(); } catch {} return this.open(url); },
     // The whole phone screen, where Telegram can do it. Returns the way back, and does nothing if it was so already.
     whole() { try { if (!here || !tg.isVersionAtLeast?.('8.0') || tg.isFullscreen || !tg.requestFullscreen) return () => {}; tg.requestFullscreen(); return () => { try { tg.exitFullscreen(); } catch {} }; } catch { return () => {}; } },
     // A tablet shows the app as a small window. There it asks for the whole screen, and `changed` tells when to leave room for Telegram's own buttons.
