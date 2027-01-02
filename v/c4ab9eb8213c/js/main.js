@@ -27,6 +27,7 @@ import {createTray} from './ui/tray.js';
 import {createRecords} from './ui/records.js';
 import {createHands, createPeek, postHtml, rewind} from './ui/posts.js';
 import {createPlayerView} from './ui/player.js';
+import {createVideo} from './ui/video.js';
 import {createFinder} from './ui/finder.js';
 
 const $ = id => document.getElementById(id), BASE = document.baseURI.replace(/[^/]*$/, ''), main = $('main'), root = $('app');
@@ -57,10 +58,13 @@ const queue = createQueue(), sleep = createSleep(), lock = createLockScreen({tog
 const tray = createTray($('tray'), {words, touch, track, records: recordsList, holds: (r, id) => !!albums.get(r)?.ids.includes(id)});
 const feel = createFeel({main, touch, words, get: () => ui.g, set: g => { ui.g = g; }, changed() { ui.q = ''; ui.every = false; const q = $('q'); if (q) q.value = ''; if (!prefs.swiped) { prefs.swiped = 1; } prefs.g = ui.g; remember(); drawList(); }});
 const records = createRecords({main, rack: $('rack'), touch, words, all: recordsList, songs: inRecord, row, changed: marks}), finder = createFinder($('over'), {words, row}), peek = createPeek(main);
-const view = createPlayerView({mini: $('player'), full: $('full'), bub: $('bub'), touch, words, state: () => player.state, track, saved: id => mine.has(id), seek: s => jump(s), sleep, canOff: x => tg.here && !!data.bot && !!x.tg && vault.on});
+let leave = null; // the way out of Telegram's full screen
+const video = createVideo({box: $('video'), dock: $('dock'), words, changed: () => { view.draw(); feel.size(); if (!video.wide) { layer('wide'); leave?.(); leave = null; } }});
+const view = createPlayerView({video: () => video.on, mini: $('player'), full: $('full'), bub: $('bub'), touch, words, state: () => player.state, track, saved: id => mine.has(id), seek: s => jump(s), sleep, canOff: x => tg.here && !!data.bot && !!x.tg && vault.on});
 player = createPlayer({queue, source, ends: sleep.last, skip: id => document.hidden && !audioPath(track(id)) && !track(id)?.local, engines: {audio: createAudio(), youtube: createYouTube(() => $('video').firstElementChild)}, changed(s, what) {
   if (what === 'time') { view.time(); lock.time(s); warm(s); if (Math.abs(s.pos - (prefs.place?.pos || 0)) > 10) keepPlace(); if (sleep.mode) { player.volume(sleep.volume(s)); } return; } if (what === 'slept') sleep.set(0);
-  if (s.error && s.error !== failed) toast.show(t('broken')); failed = s.error; $('video').hidden = s.kind !== 'youtube' || !!s.error; keepPlace(); const x = track(s.id); view.draw(); marks(); feel.size(); if (x) lock.draw(s, x, artwork);
+  const x = track(s.id); video.sync(s, x);
+  if (s.error && s.error !== failed) { const url = s.kind === 'youtube' && titles.web(track(s.id)?.youtube); url ? toast.show(t('onlytube'), {label: t('watch'), run: () => tg.open(url) || window.open(url, '_blank', 'noopener')}) : toast.show(t('broken')); } failed = s.error; keepPlace(); view.draw(); marks(); feel.size(); if (x) lock.draw(s, x, artwork);
 }}); let failed = '';
 const artwork = x => x.cover ? [{src: `${BASE}covers/${x.cover}.jpg`, sizes: '400x400', type: 'image/jpeg'}] : [{src: document.querySelector('link[rel=apple-touch-icon]').href, sizes: '192x192', type: 'image/png'}];
 function keepPlace() { const s = player?.state; if (!s?.id || s.loading || s.error) return; prefs.place = {id: s.id, pos: s.pos, len: s.len, queue: queue.save()}; remember(); }
@@ -113,6 +117,9 @@ function elsewhere(x) { const url = ['spotify', 'bandcamp', 'tidal', 'youtube'].
 const back10 = {0: 15, 15: 30, 30: 45, 45: 'track', track: 0};
 touch.actions({
   tab(k) { toast.hide(); if (tray.open) closeTray(); records.leave(); ui.tab = k; prefs.tab = k; remember(); draw(true); }, async retry() { const wait = load(); drawList(); await wait; draw(); }, mood: g => feel.spin(+g), toggle: () => { touch.tick(); player.toggle(); }, step: d => +d < 0 && player.state.pos > 5 ? jump(0) : player.step(+d),
+  // Closing pauses. A video that is still loading or shows an ad is taken away, the place in the song is kept.
+  hide() { const s = player.state; touch.tick(); if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); video.close(s.playing); if (s.playing) player.toggle(); },
+  widen() { touch.tick(); toast.hide(); video.widen(); leave = tg.whole(); layer('wide', video.narrow); }, narrow: () => video.narrow(),
   unlock() { const url = `https://t.me/${data.bot}?start=access`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
   hub() { const x = track(player.state.id), m = near(ui.g); touch.tick(); if (x && near(angle(x)) === m) return player.toggle(); const l = feelList()[0]; if (!l.length) { ui.every = true; return drawList(); } start(l[0].id, 0, l.map(y => y.id)); }, every() { ui.every = true; drawList(); },
   play(id, b) { if (finder.open) return finder.flip(id); if (tray.open && b.closest('[data-row]')) { tray.flip(id); return marks(); } touch.tick(); const x = track(id); if (!playable(x)) return elsewhere(x); if (b.dataset.from) { rewind(b, x); return playFrom(id, secs(b.dataset.from)); } if (player.state.id === id && !player.state.error) return player.toggle(); start(id, secs(b.dataset.from)); },
@@ -135,7 +142,7 @@ createHands({touch, track, act: {edit: () => null, playing: id => player.state.i
   hour(b, g) { const x = around(all(), g)[0]; if (!x) return; b.dataset.i = x.id; const p = b.closest('.post'), s = p.querySelector('.say'); if (s) s.textContent = t(near(g).id); p.querySelector('.row').outerHTML = row(x); marks(); }}});
 touch.pull(x => x.closest('#full') && !x.closest('#jog,.scrub') ? $('full') : x.closest('#tray header') && !x.closest('.pile') ? $('tray') : null, el => el.id === 'tray' ? closeTray() : view.big === 'lock' ? view.full() : closeFull());
 touch.on('submit', e => { e.preventDefault(); const name = new FormData(e.target).get('name').trim(), kind = e.target.dataset.form; if (kind === 'rename') { const id = records.current; return saving(() => name ? albums.rename(id, name) : null, () => records.calm()); } if (!name) return kind === 'record' ? tray.pick([]) : records.calm(); saving(() => albums.create(name), id => kind === 'create' ? records.go(id) : (tray.pick([]), tray.ids.length && file(id))); });
-touch.on('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; drawList(); main.scrollTop = Math.max(main.scrollTop, 1); feel.tuck(); } }); touch.on('focusin', e => { if (e.target.id === 'q') feel.tuck(); }); touch.on('keydown', e => { if (e.key === 'Escape') { if (tray.open) closeTray(); else if (finder.open) closeFinder(); else if (view.big) closeFull(); } if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
+touch.on('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; drawList(); main.scrollTop = Math.max(main.scrollTop, 1); feel.tuck(); } }); touch.on('focusin', e => { if (e.target.id === 'q') feel.tuck(); }); touch.on('keydown', e => { if (e.key === 'Escape') { if (video.wide) video.narrow(); else if (tray.open) closeTray(); else if (finder.open) closeFinder(); else if (view.big) closeFull(); } if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
 addEventListener('resize', () => { feel.size(); if (ui.tab === 'posts') grooves(main); }); document.fonts?.ready.then(() => feel.size());
 
 // ---------- start
