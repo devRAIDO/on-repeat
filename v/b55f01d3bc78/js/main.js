@@ -43,8 +43,9 @@ const all = () => { const seen = new Set(); return [...data.tracks].reverse().fi
 const find = (q, list) => { const w = norm(q).split(/\s+/).filter(Boolean); return list.filter(x => { const s = norm([x.artist, x.title, (x.tags || []).join(' '), x.year || '', t(near(angle(x)).id), near(angle(x)).id].join(' ')); return w.every(k => s.includes(k)); }); };
 const keptIds = () => mine.all().slice().sort((a, b) => b.o - a.o).map(x => x.id).filter(track), recordsList = () => albums.all().reverse().map(a => ({id: a.id, name: a.name, g: Math.floor(a.date / 1000) * 137 % 360})), inRecord = id => id ? (albums.get(id)?.ids || []).filter(track) : keptIds();
 const row = id => { const x = typeof id === 'string' ? track(id) : id; return drawRow(x, {saved: mine.has(x.id), on: player?.state.id === x.id, ck: tray.ids?.includes(x.id), words}); };
+let asked = 0; // a song that came too late must not take the address from the one that plays
 async function source(id) {
-  const x = track(id); if (!x) return null; const own = b => { URL.revokeObjectURL(blobUrl); return {kind: 'audio', url: blobUrl = URL.createObjectURL(b)}; };
+  const call = ++asked, x = track(id); if (!x) return null; const own = b => { if (call !== asked) return null; URL.revokeObjectURL(blobUrl); return {kind: 'audio', url: blobUrl = URL.createObjectURL(b)}; };
   if (audioPath(x)) try { return own(await vault.open(await songs.get(BASE + audioPath(x)), x)); } catch { if (!titles.youtubeId(x.youtube)) throw Error('no song'); }
   if (x.local) { const b = x.place ? await folders.file(x.place) : await files.blob(id); return b ? own(b) : null; }
   const y = titles.youtubeId(x.youtube); return y ? {kind: 'youtube', url: y} : null;
@@ -60,7 +61,8 @@ const feel = createFeel({main, touch, words, get: () => ui.g, set: g => { ui.g =
 const records = createRecords({main, rack: $('rack'), touch, words, all: recordsList, songs: inRecord, row, changed: marks}), finder = createFinder($('over'), {words, row}), peek = createPeek(main);
 let youtube, leave = null; // the way out of Telegram's full screen
 const video = createVideo({box: $('video'), open: () => { if (view.big !== 'full') openFull(); }, changed: () => { view.draw(); feel.size(); if (!video.wide) { layer('wide'); leave?.(); leave = null; } }});
-const view = createPlayerView({video: () => video.on, side: $('video').lastElementChild, mini: $('player'), full: $('full'), bub: $('bub'), touch, words, state: () => player.state, track, saved: id => mine.has(id), seek: s => jump(s), sleep, canOff: x => tg.here && !!data.bot && !!x.tg && vault.on});
+$('video').lastElementChild.innerHTML = icon('x'); $('video').lastElementChild.setAttribute('aria-label', t('close'));
+const view = createPlayerView({video: () => video.on, mini: $('player'), full: $('full'), bub: $('bub'), touch, words, state: () => player.state, track, saved: id => mine.has(id), seek: s => jump(s), sleep, canOff: x => tg.here && !!data.bot && !!x.tg && vault.on});
 player = createPlayer({queue, source, ends: sleep.last, skip: id => document.hidden && !audioPath(track(id)) && !track(id)?.local, engines: {audio: createAudio(), youtube: youtube = createYouTube(() => $('video').firstElementChild)}, changed(s, what) {
   if (what === 'time') { view.time(); lock.time(s); warm(s); if (Math.abs(s.pos - (prefs.place?.pos || 0)) > 10) keepPlace(); if (sleep.mode) { player.volume(sleep.volume(s)); } return; } if (what === 'slept') sleep.set(0);
   const x = track(s.id); video.sync(s);
@@ -123,8 +125,8 @@ const back10 = {0: 15, 15: 30, 30: 45, 45: 'track', track: 0};
 touch.actions({
   tab(k) { toast.hide(); if (tray.open) closeTray(); records.leave(); ui.tab = k; prefs.tab = k; remember(); draw(true); }, async retry() { const wait = load(); drawList(); await wait; draw(); }, mood: g => feel.spin(+g), toggle: () => { touch.tick(); toggle(); }, step: d => +d < 0 && player.state.pos > 5 ? jump(0) : player.step(+d),
   widen() { touch.tick(); toast.hide(); video.widen(); leave = tg.whole(); layer('wide', video.narrow); }, narrow: () => video.narrow(),
-  // A tap on the picture: pause or play. When the controls were dim, it only brings them back.
-  picture() { if (woke) { woke = false; return; } touch.tick(); toggle(); },
+  // A tap on the picture: pause or play. On the whole screen the picture belongs to YouTube.
+  picture() { if (video.wide) return; touch.tick(); toggle(); },
   // The same song in YouTube itself, from the same second. Here it waits.
   tube() { const s = player.state, id = titles.youtubeId(track(s.id)?.youtube || ''); if (!id) return; touch.tick(); if (s.playing) player.toggle(); const url = `https://youtu.be/${id}?t=${Math.floor(s.pos)}`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
   unlock() { const url = `https://t.me/${data.bot}?start=access`; tg.open(url) || window.open(url, '_blank', 'noopener'); },
@@ -149,7 +151,6 @@ createHands({touch, track, act: {edit: () => null, playing: id => player.state.i
   hour(b, g) { const x = around(all(), g)[0]; if (!x) return; b.dataset.i = x.id; const p = b.closest('.post'), s = p.querySelector('.say'); if (s) s.textContent = t(near(g).id); p.querySelector('.row').outerHTML = row(x); marks(); }}});
 touch.pull(x => x.closest('#full') && !x.closest('#jog,.scrub') || x.closest('#video') && !video.wide ? $('full') : x.closest('#tray header') && !x.closest('.pile') ? $('tray') : null, el => el.id === 'tray' ? closeTray() : view.big === 'lock' ? view.full() : closeFull(), el => el.id === 'full' && video.on ? [$('video')] : []);
 touch.on('submit', e => { e.preventDefault(); const name = new FormData(e.target).get('name').trim(), kind = e.target.dataset.form; if (kind === 'rename') { const id = records.current; return saving(() => name ? albums.rename(id, name) : null, () => records.calm()); } if (!name) return kind === 'record' ? tray.pick([]) : records.calm(); saving(() => albums.create(name), id => kind === 'create' ? records.go(id) : (tray.pick([]), tray.ids.length && file(id))); });
-let woke = false; touch.on('pointerdown pointermove', e => { if (e.type === 'pointerdown') woke = video.dim; if (video.wide && e.target.closest('#video')) video.stir(); });
 touch.on('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; drawList(); main.scrollTop = Math.max(main.scrollTop, 1); feel.tuck(); } }); touch.on('focusin', e => { if (e.target.id === 'q') feel.tuck(); }); touch.on('keydown', e => { if (e.key === 'Escape') { if (video.wide) video.narrow(); else if (tray.open) closeTray(); else if (finder.open) closeFinder(); else if (view.big) closeFull(); } if (e.key === 'Enter' && e.target.id === 'q') e.target.blur(); });
 addEventListener('resize', () => { feel.size(); if (ui.tab === 'posts') grooves(main); }); document.fonts?.ready.then(() => feel.size());
 
