@@ -84,7 +84,7 @@ const context = () => ui.tab === 'feel' ? feelIds() : ui.tab === 'posts' ? posts
 const layers = {}; function layer(name, close) { if (close && !layers[name]) layers[name] = tg.back(close); else if (!close && layers[name]) { layers[name](); delete layers[name]; } }
 // The subscription is offered to those who do not have it, and only while the bot sells it. The hint comes once a day, when a video had to stop.
 const offers = () => !vault.on && !vault.late && !!data.join && data.price > 0 && /^https:\/\/t\.me\/[\w+/-]+$/.test(data.sub), go = url => tg.open(url) || window.open(url, '_blank', 'noopener');
-const openOffer = () => { toast.hide(); view.offer(data.price, data.flac); layer('full', closeFull); };
+const openOffer = () => { toast.hide(); view.offer(data.price); layer('full', closeFull); };
 const openFull = () => { toast.hide(); view.full(); layer('full', closeFull); };
 // Folding pauses a video. One that is still loading or shows an ad is taken away, the place in the song is kept.
 function foldVideo() { const s = player.state; if (!video.on) return; const day = new Date().toDateString(); if (offers() ? prefs.tv !== day : !prefs.tv) { prefs.tv = day; remember(); setTimeout(() => toast.show(t('videolater'), offers() ? {label: t('ad'), mark: 'play', run: openOffer} : {}), 60); } if (s.loading) return player.prepare(s.id, s.pos, s.len || track(s.id)?.len || 0); const on = s.playing; video.fold(on); if (on) player.toggle(); }
