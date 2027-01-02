@@ -9,8 +9,10 @@ export function createSongs({box = globalThis.caches, get = globalThis.fetch?.bi
     const b = await box.open(BOX); while (list.length && sum(list) + blob.size > limit) await drop(b, list[0][0]);
     try { await b.put(url, new Response(blob)); } catch { return; } list.push([url, blob.size]); write(list);
   }
+  const saved = async url => { const i = list.findIndex(x => x[0] === url); if (i < 0 || !box) return null; const r = await (await box.open(BOX)).match(url); if (!r) { list.splice(i, 1); write(list); return null; } list.push(...list.splice(i, 1)); write(list); return r.blob(); };
   return {
-    async blob(url) { const i = list.findIndex(x => x[0] === url); if (i < 0 || !box) return null; const r = await (await box.open(BOX)).match(url); if (!r) { list.splice(i, 1); write(list); return null; } list.push(...list.splice(i, 1)); write(list); return r.blob(); },
+    blob: saved, // only what is on the device
+    async get(url) { const b = await saved(url).catch(() => null); if (b) return b; const r = await get(url); if (!r.ok) throw Error('no song'); return r.blob(); }, // or from the network
     keep: urls => busy = busy.then(async () => { for (const u of urls) await keep(u).catch(() => {}); }), // one at a time
     // A song taken off the site leaves the device too.
     only: urls => busy = busy.then(async () => { const on = new Set(urls), gone = list.filter(x => !on.has(x[0])); if (gone.length) { const b = await box.open(BOX); for (const [u] of gone) await drop(b, u); } }).catch(() => {}),
